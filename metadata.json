@@ -1,0 +1,6 @@
+{
+  "name": "Verdant Oncology",
+  "description": "Calm, editorial oncology intelligence platform featuring plain-English clinical report translation, deep genomic and pharmacotherapy differential synthesis, and adaptive cognitive clarity modes for cancer patients and caregivers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

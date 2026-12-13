@@ -2,23 +2,156 @@
 
 @layer base {
   :root {
-    --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    --cura-ground: #F4F3EE;
+    --cura-surface: #FFFFFF;
+    --cura-ink: #111318;
+    --cura-ink-soft: #2A3247;
+    --cura-ink-raised: #1C2030;
+    --cura-ink-rule: #3A4054;
+    --cura-muted: #4D5361;
+    --cura-rule: #DCDAD0;
+    --cura-rule-strong: #CFCCC0;
+    --cura-emerald: #0F5132;
+    --cura-emerald-hover: #0B3D26;
+    --cura-emerald-tint: #DFF2E8;
+    --cura-emerald-on-ink: #7CE0AE;
+    --cura-teal: #0F766E;
+    --cura-amber: #F5B84A;
+    --cura-amber-tint: #FFE3B0;
+    --cura-amber-ink: #6B4300;
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-serif: 'Fraunces', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'IBM Plex Mono', monospace;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #FFFFFF;
-    color: #111827;
+    background-color: var(--cura-ground);
+    color: var(--cura-ink);
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
   }
 
+  .font-editorial {
+    font-family: var(--font-serif);
+  }
+
   .font-mono-data {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--cura-emerald);
+    outline-offset: 2px;
+  }
+}
+
+/* Surface and button styles */
+.cura-card {
+  background-color: var(--cura-surface);
+  border: 1.5px solid var(--cura-ink);
+  border-radius: 18px;
+}
+
+.cura-card-soft {
+  background-color: var(--cura-surface);
+  border: 1px solid var(--cura-rule-strong);
+  border-radius: 16px;
+}
+
+.cura-card-lift {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease;
+}
+
+.cura-card-lift:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--cura-ink);
+}
+
+.cura-btn-primary {
+  background-color: var(--cura-emerald);
+  color: #FFFFFF;
+  border: 1.5px solid var(--cura-ink);
+  border-radius: 10px;
+  box-shadow: 4px 4px 0 var(--cura-ink);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.cura-btn-primary:hover {
+  background-color: var(--cura-emerald-hover);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--cura-ink);
+}
+
+.cura-btn-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--cura-ink);
+}
+
+.cura-btn-secondary {
+  background-color: #FFFFFF;
+  color: var(--cura-ink);
+  border: 1.5px solid var(--cura-ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--cura-ink);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.cura-btn-secondary:hover {
+  background-color: #FAF9F6;
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 5px 5px 0 var(--cura-ink);
+}
+
+.cura-btn-secondary:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0 var(--cura-ink);
+}
+
+.cura-btn-on-ink {
+  background-color: var(--cura-emerald);
+  color: #FFFFFF;
+  border: 1.5px solid #FFFFFF;
+  border-radius: 10px;
+  box-shadow: 4px 4px 0 var(--cura-emerald-on-ink);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.cura-btn-on-ink:hover {
+  background-color: var(--cura-emerald-hover);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--cura-emerald-on-ink);
+}
+
+.cura-band {
+  background-color: var(--cura-ink);
+  color: #FFFFFF;
+  border: 1.5px solid var(--cura-ink);
+  border-radius: 18px;
+}
+
+.cura-band-dots {
+  background-color: var(--cura-ink);
+  background-image: radial-gradient(#2B3040 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

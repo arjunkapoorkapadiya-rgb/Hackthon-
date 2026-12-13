@@ -114,116 +114,120 @@ export interface StarterLLMPrompt {
 export const STARTER_LLM_DIAGNOSIS_PROMPTS: StarterLLMPrompt[] = [
   {
     id: 'llm-alk-nsclc',
-    shortLabel: 'Diagnose 44F Never-Smoker Lung Mass + EML4-ALK Fusion',
+    shortLabel: 'Educational Case Context: Never-Smoker Lung Mass + EML4-ALK Fusion',
     fullPrompt:
-      '44-year-old female never-smoker presenting with dry cough, right upper lobe spiculated mass (3.6 cm), pleural effusion, and 2 sub-centimeter cerebellar lesions. Biopsy is TTF-1+, Napsin A+, RNA-seq confirms EML4-ALK Variant 3a/b fusion (E6;A20). Synthesize definitive diagnosis and first-line CNS-active protocol.',
+      'Synthetic educational case: 44-year-old female never-smoker with a 3.6 cm right upper lobe lung mass, pleural effusion, and 2 sub-centimeter cerebellar lesions. Biopsy reports TTF-1+, Napsin A+, and RNA-seq reports an EML4-ALK Variant 3a/b fusion (E6;A20). Summarize the published WHO/ESMO guideline context and first-line CNS-active therapy concepts to discuss with a thoracic oncologist.',
     datasetBadges: [
       'WHO 5th Ed. Thoracic (ICD-11: 2C25.0)',
       'ESCAT Tier IA: EML4-ALK Fusion',
       'CROWN Phase III Benchmark',
     ],
     structuredMetrics: [
-      { label: 'Primary Diagnosis', value: 'Stage IVB ALK-Positive Non-Small Cell Lung Adenocarcinoma' },
-      { label: '1st-Line Agent', value: 'Lorlatinib 100 mg PO QD (3rd-Gen Macrocyclic ALK TKI)' },
-      { label: '5-Year PFS & CNS Control', value: '60% 5-Yr PFS · 82% Intracranial Complete Response' },
-      { label: 'Resistance Guard', value: 'Covers ALK G1202R solvent-front mutation' },
+      { label: 'Published Classification', value: 'Stage IVB ALK-Rearranged Non-Small Cell Lung Adenocarcinoma' },
+      { label: 'Guideline Reference Agent', value: 'Lorlatinib (3rd-Gen Macrocyclic ALK TKI) — discuss with oncologist' },
+      { label: 'Published Trial Context', value: 'CROWN 5-Yr PFS ~60% · High CNS Activity in Trial Cohort' },
+      { label: 'Molecular Context', value: 'Active against ALK G1202R solvent-front mutation in literature' },
     ],
-    instantResponse: `### Definitive Oncology Diagnosis
-**Stage IVB (cT2a N2 M1c) ALK-Rearranged Pulmonary Adenocarcinoma (ICD-11: 2C25.0)**
-- **Histopathological & Molecular Convergence:** TTF-1 and Napsin A positivity confirm primary pulmonary adenocarcinoma lineage. The in-frame **EML4-ALK Variant 3a/b (E6;A20)** fusion drives constitutive ALK tyrosine kinase dimerization via the STAT3, PI3K/AKT, and RAS/ERK pathways. Variant 3 carries higher propensity for central nervous system tropism, explaining the synchronous cerebellar metastases.
+    instantResponse: `### Educational Oncology Case Context (Synthetic Reference)
+**Published Classification Reference: Stage IVB (cT2a N2 M1c) ALK-Rearranged Pulmonary Adenocarcinoma (ICD-11: 2C25.0)**
+*Educational note: This summary reflects published oncology guidelines for study and appointment preparation—not an individual clinical diagnosis.*
 
-### Precision First-Line Pharmacotherapy Protocol
-1. **Lorlatinib (Lorbrena) — 100 mg PO Once Daily (Continuous)**
-   - **Clinical Benchmark (CROWN Trial 5-Year Follow-Up):** Median progression-free survival (PFS) exceeds 60 months (Hazard Ratio 0.19 vs. crizotinib), with an **82% intracranial complete response rate** and 92% 5-year freedom from intracranial progression.
-   - **Why Defer Whole-Brain Radiation:** Lorlatinib crosses the blood-brain barrier with a CSF-to-free-plasma ratio of ~0.75, rapidly clearing sub-centimeter cerebellar lesions without neurocognitive radiation toxicity.
-2. **Alternative First-Line Option:** **Alectinib 600 mg PO BID with food** (ALEX Trial: 34.8-month median PFS).
-3. **Metabolic & Pharmacogenomic Monitoring:** Check fasting lipid panel at Baseline and Day 28 (manage hypercholesterolemia/hypertriglyceridemia with Rosuvastatin rather than CYP3A4-interacting statins like Simvastatin).`,
+- **Pathology & Molecular Context:** In thoracic pathology, TTF-1 and Napsin A positivity typically support primary lung adenocarcinoma lineage. An in-frame **EML4-ALK Variant 3a/b (E6;A20)** fusion drives constitutive ALK tyrosine kinase signaling via STAT3, PI3K/AKT, and RAS/ERK pathways and is associated in literature with higher central nervous system involvement.
+
+### Guideline-Referenced Therapy Concepts to Discuss with an Oncologist
+1. **Lorlatinib (3rd-Generation ALK TKI — CROWN Trial Reference):**
+   - **Published Benchmark:** In the CROWN Phase III 5-year follow-up, median progression-free survival (PFS) exceeded 60 months (HR 0.19 vs. crizotinib), with high intracranial response rates reported in trial participants.
+   - **CNS Discussion Point:** Because lorlatinib crosses the blood-brain barrier effectively, multidisciplinary tumor boards often discuss whether systemic TKI therapy can be considered prior to or alongside local CNS radiation depending on symptoms.
+2. **Other Guideline-Listed First-Line ALK TKIs:** **Alectinib** (ALEX trial reference) and **Brigatinib** are also established NCCN/ESMO first-line options.
+3. **Monitoring Topics to Confirm with the Care Team:** Clinicians commonly monitor fasting lipid panels (favoring non-CYP3A4-interacting statins such as rosuvastatin if needed), blood pressure, and neurologic side effects.`,
   },
   {
     id: 'llm-pdac-brca2',
-    shortLabel: 'Diagnose Jaundice + CA 19-9 1,480 + Germline BRCA2 Pancreatic Mass',
+    shortLabel: 'Educational Case Context: CA 19-9 1,480 + Germline BRCA2 Pancreatic Mass',
     fullPrompt:
-      '59-year-old male with painless obstructive jaundice, total bilirubin 5.8 mg/dL, CA 19-9 1,480 U/mL, 3.1 cm pancreatic head mass abutting SMV (<180°), and 4 hepatic lesions. NGS shows KRAS G12D, TP53 R175H, and Germline BRCA2 c.5946delT (6174delT) with LOH. Provide diagnosis and synthetic-lethality regimen.',
+      'Synthetic educational case: 59-year-old male with painless obstructive jaundice, total bilirubin 5.8 mg/dL, CA 19-9 1,480 U/mL, 3.1 cm pancreatic head mass, and 4 hepatic lesions. NGS reports KRAS G12D, TP53 R175H, and Germline BRCA2 c.5946delT with LOH. Summarize published HRD/platinum and PARP maintenance guideline concepts for oncologist discussion.',
     datasetBadges: [
       'WHO Digestive System (ICD-11: 2C10.0)',
-      'Germline BRCA2 HRD Synthetic Lethality',
-      'PRODIGE-4 / POLO Trial Protocol',
+      'Germline BRCA2 HRD Context',
+      'PRODIGE-4 / POLO Trial Reference',
     ],
     structuredMetrics: [
-      { label: 'Primary Diagnosis', value: 'Stage IV HRD-Positive Pancreatic Ductal Adenocarcinoma (PDAC)' },
-      { label: 'Induction Regimen', value: 'mFOLFIRINOX (q14d) or NALIRIFOX (NAPOLI-3)' },
-      { label: 'Maintenance Switch', value: 'Olaparib 300 mg PO BID (PARP1/2 Trapping)' },
-      { label: 'Mandatory PGx Gate', value: 'Screen UGT1A1*28 & DPYD prior to Cycle 1' },
+      { label: 'Published Classification', value: 'Stage IV HRD-Associated Pancreatic Ductal Adenocarcinoma (PDAC)' },
+      { label: 'Guideline Induction Context', value: 'Platinum-based regimens (e.g., mFOLFIRINOX / NALIRIFOX)' },
+      { label: 'Maintenance Trial Concept', value: 'Olaparib Maintenance (POLO Trial Reference)' },
+      { label: 'Pharmacogenomic Topic', value: 'Ask care team about UGT1A1*28 & DPYD testing' },
     ],
-    instantResponse: `### Definitive Oncology Diagnosis
-**Stage IV (cT2 N1 M1) Homologous Recombination-Deficient (HRD) Pancreatic Ductal Adenocarcinoma (ICD-11: 2C10.0)**
-- **Molecular Pathogenesis:** Biallelic inactivation of **BRCA2 (c.5946delT with loss of heterozygosity)** disables homologous recombination double-strand DNA repair. Tumor cells become uniquely vulnerable to **platinum-induced interstrand DNA crosslinks** and **PARP1/2 enzyme trapping**.
+    instantResponse: `### Educational Oncology Case Context (Synthetic Reference)
+**Published Classification Reference: Stage IV (cT2 N1 M1) Homologous Recombination-Deficient (HRD) Pancreatic Ductal Adenocarcinoma (ICD-11: 2C10.0)**
+*Educational note: General literature context for discussion with a GI oncology team—not a prescription or individualized clinical plan.*
 
-### Two-Phase Precision Pharmacotherapy Protocol
-1. **Immediate Biliary Decompression:** Endoscopic retrograde cholangiopancreatography (ERCP) with covered self-expanding metal stent to normalize bilirubin (< 1.5 mg/dL) prior to irinotecan administration.
-2. **Phase 1 — Platinum Induction (16 Weeks / 8 Cycles): mFOLFIRINOX (Every 14 Days)**
-   - **Dosing:** Oxaliplatin 85 mg/m² IV + Leucovorin 400 mg/m² IV + Irinotecan 150 mg/m² IV + 5-Fluorouracil 2,400 mg/m² continuous 46-hour infusion.
-   - **Response Advantage:** BRCA2-deficient PDAC achieves >65% objective response rate to platinum doublets/triplets.
-3. **Phase 2 — Chemotherapy-Free Maintenance (POLO Trial):**
-   - Upon achieving stable or responding disease after 16 weeks of platinum therapy, switch to oral **Olaparib 300 mg PO BID**, doubling progression-free survival while allowing recovery from oxaliplatin neuropathy.
-4. **CPIC Pharmacogenomic Safety Gate:** Verify **DPYD** (for 5-FU) and **UGT1A1*28** (reduce Irinotecan starting dose by 30% if homozygous *28/*28 to prevent severe neutropenia).`,
+- **Molecular Context:** Biallelic **BRCA2 (c.5946delT with loss of heterozygosity)** impairs homologous recombination DNA double-strand break repair. In clinical oncology studies, HRD tumors show heightened sensitivity to **platinum DNA-crosslinking chemotherapy** and **PARP1/2 inhibition**.
+
+### Guideline-Referenced Care Concepts to Discuss with an Oncologist
+1. **Biliary Obstruction Evaluation:** When obstructive jaundice raises bilirubin (e.g., 5.8 mg/dL), GI oncology teams routinely evaluate endoscopic biliary drainage (ERCP stenting) to normalize bilirubin before agents like irinotecan are considered.
+2. **Platinum-Based Induction Context (PRODIGE-4 / NAPOLI-3 Reference):**
+   - Published guidelines commonly discuss platinum-containing regimens (such as mFOLFIRINOX or gemcitabine/cisplatin) for germline BRCA1/2-mutated PDAC when performance status and organ function allow.
+3. **Maintenance Concept (POLO Trial Reference):**
+   - In the POLO trial, patients with germline BRCA-mutated metastatic PDAC whose disease did not progress after >=16 weeks of platinum chemotherapy were studied on oral **olaparib** maintenance, demonstrating prolonged progression-free survival compared with placebo.
+4. **Pharmacogenomic Safety Questions:** Patients often ask their oncology pharmacist whether **DPYD** (for 5-FU) and **UGT1A1*28** (for irinotecan) genotyping is appropriate prior to starting therapy.`,
   },
   {
     id: 'llm-aml-flt3',
-    shortLabel: 'Diagnose WBC 48.2k + Auer Rods + FLT3-ITD & NPM1 Leukemia',
+    shortLabel: 'Educational Case Context: WBC 48.2k + Auer Rods + FLT3-ITD & NPM1 AML',
     fullPrompt:
-      '52-year-old female with gingival bleeding, WBC 48,200/µL, platelets 22,000/µL, LDH 940 U/L. Bone marrow shows 68% myeloblasts with Auer rods (MPO+, CD33+, CD34-, CD117+). Genomics: NPM1 Exon 12 type A insertion and FLT3-ITD (allelic ratio 0.64). Provide diagnosis and targeted induction + maintenance.',
+      'Synthetic educational case: 52-year-old female with gingival bleeding, WBC 48,200/µL, platelets 22,000/µL, LDH 940 U/L. Bone marrow shows 68% myeloblasts with Auer rods (MPO+, CD33+, CD34-, CD117+). Genomics reports NPM1 Exon 12 insertion and FLT3-ITD (AR 0.64). Summarize published ELN/WHO classification and targeted FLT3 therapy concepts.',
     datasetBadges: [
       'WHO Hematolymphoid 5th Ed. (ICD-11: 2A60.3)',
-      'FLT3-ITD High Allelic Ratio (0.64)',
-      'RATIFY & QuANTUM-First Benchmarks',
+      'ELN Risk Classification: FLT3-ITD + NPM1',
+      'RATIFY & QuANTUM-First References',
     ],
     structuredMetrics: [
-      { label: 'Primary Diagnosis', value: 'Acute Myeloid Leukemia with NPM1 & FLT3-ITD Co-Mutation' },
-      { label: 'Induction Backbone', value: '7+3 (Cytarabine + Daunorubicin) + Quizartinib or Midostaurin' },
-      { label: 'Relapse / Maintenance', value: 'Gilteritinib 120 mg PO QD (ADMIRAL Trial)' },
-      { label: 'MRD Target', value: 'NPM1 RT-qPCR & FLT3-ITD NGS < 0.01% post-Cycle 2' },
+      { label: 'Published Classification', value: 'Acute Myeloid Leukemia with NPM1 & FLT3-ITD Co-Mutation' },
+      { label: 'Guideline Induction Context', value: 'Intensive 7+3 + FLT3 Inhibitor (Midostaurin / Quizartinib)' },
+      { label: 'Relapsed Trial Reference', value: 'Gilteritinib (ADMIRAL Phase III Reference)' },
+      { label: 'Monitoring Concept', value: 'NPM1 RT-qPCR & FLT3-ITD MRD Assessment' },
     ],
-    instantResponse: `### Definitive Oncology Diagnosis
-**Acute Myeloid Leukemia (AML) with Mutated NPM1 and High-Allelic-Ratio FLT3-ITD (ICD-11: 2A60.3 · ELN Intermediate-Risk)**
-- **Pathophysiological Synthesis:** Cytoplasmic dislocation of **NPM1 ( NPM1c+ )** blocks myeloid differentiation (explaining CD34 negativity and Auer-rod blasts), while the internal tandem duplication of **FLT3-ITD (AR 0.64)** drives hyperleukocytosis via constitutive STAT5 phosphorylation.
+    instantResponse: `### Educational Oncology Case Context (Synthetic Reference)
+**Published Classification Reference: Acute Myeloid Leukemia (AML) with Mutated NPM1 and FLT3-ITD (ICD-11: 2A60.3 · ELN Intermediate-Risk)**
+*Educational note: Hyperleukocytosis and thrombocytopenia with gingival bleeding represent urgent hematologic findings requiring immediate inpatient hematology evaluation.*
 
-### Precision Induction, Consolidation & Targeted Protocol
-1. **Immediate Cytoreduction & TLS Prophylaxis (Day 0):**
-   - Initiate **Hydroxyurea 2,000 mg PO BID**, aggressive IV hydration, and **Rasburicase 3 mg IV** to prevent tumor lysis syndrome while WBC > 40,000/µL.
-2. **Targeted Remission Induction (QuANTUM-First / RATIFY Protocol):**
-   - **Days 1–7:** Continuous IV Cytarabine 100–200 mg/m²/day.
-   - **Days 1–3:** Daunorubicin 60 mg/m² IV daily.
-   - **Days 8–21:** Oral **Quizartinib 40 mg PO QD** (selective Type II FLT3 inhibitor) or **Midostaurin 50 mg PO BID**.
-3. **Post-Remission Strategy:**
-   - Monitor **NPM1 transcript levels by RT-qPCR** and **FLT3-ITD by ultra-deep NGS** after Consolidation Cycle 2. If MRD persists or relapse occurs, transition to **Gilteritinib 120 mg PO QD** and evaluate for allogeneic stem cell transplantation.`,
+- **Molecular Context:** Cytoplasmic **NPM1** mutation disrupts myeloid maturation (often correlating with CD34-negative, Auer-rod-positive blasts), while **FLT3-ITD** drives constitutive tyrosine kinase signaling associated with elevated white blood cell counts.
+
+### Guideline-Referenced Hematology Concepts to Discuss with a Specialist
+1. **Urgent Inpatient Stabilization & Tumor Lysis Monitoring:**
+   - Hematology teams evaluate cytoreduction, IV hydration, and tumor lysis syndrome prophylaxis urgently when blast counts and LDH are elevated.
+2. **Targeted Induction Context (RATIFY / QuANTUM-First References):**
+   - For intensive-chemotherapy-eligible patients with FLT3-ITD AML, published guidelines reference combining standard cytarabine/anthracycline induction with a **FLT3 inhibitor** (such as **midostaurin** or **quizartinib**), individualized to cardiac QTc and comorbidities.
+3. **Measurable Residual Disease (MRD) & Post-Remission Discussion:**
+   - Hematologists routinely track **NPM1 RT-qPCR** and **FLT3-ITD NGS MRD** to inform consolidation and stem cell transplant discussions, and reference **gilteritinib** (ADMIRAL trial) in relapsed/refractory settings.`,
   },
   {
     id: 'llm-dpyd-cpic',
-    shortLabel: 'CPIC Pharmacogenomic Protocol for DPYD Carrier on FOLFOX/Capecitabine',
+    shortLabel: 'CPIC Pharmacogenomic Reference: DPYD Carrier & Fluoropyrimidines',
     fullPrompt:
-      'Patient with Stage IIIB colon adenocarcinoma is scheduled for adjuvant CAPOX or FOLFOX, and pre-treatment genotyping detects heterozygous DPYD c.2846A>T (p.D949V, Activity Score 1.0–1.5). What is the exact CPIC dosing and monitoring protocol?',
+      'Educational pharmacogenomic reference: A patient with Stage IIIB colon adenocarcinoma is being evaluated for adjuvant CAPOX or FOLFOX, and germline genotyping detects heterozygous DPYD c.2846A>T (p.D949V, Activity Score 1.5). Summarize the published CPIC dosing and safety monitoring guidance for discussion with an oncology pharmacist.',
     datasetBadges: [
       'CPIC Level A Guideline',
       'DPYD Intermediate Metabolizer',
-      'IDEA Collaboration Adjuvant Colon',
+      'IDEA Collaboration Reference',
     ],
     structuredMetrics: [
-      { label: 'Metabolizer Phenotype', value: 'DPYD Intermediate Metabolizer (50% DPD Enzyme Activity)' },
-      { label: 'Mandatory Dose Rule', value: 'Reduce 5-FU / Capecitabine Starting Dose by 50%' },
-      { label: 'Oxaliplatin Dose', value: 'Maintain Full Dose (130 mg/m² CAPOX or 85 mg/m² FOLFOX)' },
-      { label: 'Duration Optimization', value: '3 Months CAPOX (4 Cycles) Non-Inferior & 3x Less Neuropathy' },
+      { label: 'CPIC Phenotype', value: 'DPYD Intermediate Metabolizer (Activity Score 1.5)' },
+      { label: 'Published CPIC Guidance', value: 'Discuss ~50% starting dose reduction of 5-FU / Capecitabine' },
+      { label: 'Oxaliplatin Context', value: 'Not metabolized by DPD enzyme (confirm full plan with MD)' },
+      { label: 'Duration Trial Context', value: 'IDEA Collaboration: 3 vs. 6 months adjuvant duration review' },
     ],
-    instantResponse: `### CPIC Pharmacogenomic Diagnosis & Dosing Protocol
-**Heterozygous DPYD c.2846A>T (p.Asp949Val) — Fluoropyrimidine Intermediate Metabolizer (CPIC Activity Score 1.5)**
-- **Enzymatic Mechanism:** Dihydropyrimidine dehydrogenase (DPD) catabolizes >80% of administered 5-Fluorouracil (5-FU) and Capecitabine into inactive dihydrofluorouracil. A heterozygous **c.2846A>T** allele reduces hepatic DPD clearance by ~50%. Administering a 100% standard fluoropyrimidine dose results in supratherapeutic 5-FU accumulation and life-threatening Grade 4 neutropenia, mucositis, and enterocolitis.
+    instantResponse: `### Published CPIC Pharmacogenomic Reference (Educational Summary)
+**Germline Variant: Heterozygous DPYD c.2846A>T (p.Asp949Val) — Fluoropyrimidine Intermediate Metabolizer (CPIC Activity Score 1.5)**
+*Educational note: Confirm all chemotherapy dosing directly with your treating oncologist and oncology pharmacist—never adjust doses on your own.*
 
-### Exact Clinical Action Plan
-1. **Mandatory 50% Fluoropyrimidine Starting Dose Reduction:**
-   - **If using CAPOX:** Reduce Capecitabine from 1,000 mg/m² BID to **500 mg/m² PO BID (Days 1–14 q21d)**.
-   - **If using mFOLFOX6:** Reduce 5-FU bolus to **200 mg/m²** and 46-hour infusion to **1,200 mg/m²**.
-2. **Preserve Full Oxaliplatin Dose:** Oxaliplatin is cleared renally without DPD involvement; administer full **130 mg/m² IV Day 1 (CAPOX)** or **85 mg/m² IV Day 1 (FOLFOX)**.
-3. **Cycle 2 Pharmacokinetic / Clinical Titration:** If Cycle 1 is tolerated with Grade 0–1 mucositis and ANC > 1,500/µL on Day 21, cautiously escalate fluoropyrimidine to 65–75% in Cycle 2.
-4. **Emergency Antidote:** In the event of accidental fluoropyrimidine overexposure, administer **Uridine Triacetate (Vistogard) 10 g PO every 6 hours for 20 doses** within 96 hours.`,
+- **Enzymatic Mechanism:** Dihydropyrimidine dehydrogenase (DPD) breaks down >80% of 5-Fluorouracil (5-FU) and Capecitabine. A heterozygous **c.2846A>T** allele reduces DPD activity by roughly half, meaning standard full starting doses carry a substantially higher risk of severe neutropenia, mucositis, and diarrhea.
+
+### Published CPIC Concepts to Review with Your Oncology Team
+1. **Starting Dose Adjustment Context (CPIC Guideline):**
+   - Published CPIC guidelines recommend discussing a **~50% reduction in the starting fluoropyrimidine dose** (5-FU or Capecitabine) for intermediate metabolizers, followed by careful clinical/laboratory tolerance assessment in subsequent cycles.
+2. **Non-DPD Partner Agents:** Oxaliplatin is not cleared via DPD, so oncologists evaluate its dosing independently based on renal function and neuropathy risk.
+3. **Adjuvant Duration Context (IDEA Collaboration):** Depending on T/N risk group (e.g., T1–3 N1 vs. T4/N2), oncologists often discuss 3 months versus 6 months of CAPOX/FOLFOX to balance recurrence reduction against cumulative nerve tingling.
+4. **Severe Toxicity Awareness:** Oncology teams also maintain emergency protocols (including uridine triacetate within 96 hours in cases of acute severe overexposure) and monitor closely for early mucositis, diarrhea, or fever.`,
   },
 ];

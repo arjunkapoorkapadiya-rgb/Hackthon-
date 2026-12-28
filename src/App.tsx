@@ -7,7 +7,9 @@ import {
 } from './data/patientCareSuiteData.ts';
 import type { EvidenceLinkedReportAnalysis } from './lib/reportIntelligence.ts';
 import PrivacyMethodologyModal from './components/PrivacyMethodologyModal.tsx';
-import LandingHomePage, { LandingPageRoute } from './components/LandingHomePage.tsx';
+import LandingHomePage, { LandingPageRoute, QuickToolId } from './components/LandingHomePage.tsx';
+import { AuthProvider } from './components/AuthContext.tsx';
+import { CARE_LOCAL_KEYS } from './lib/careStore.ts';
 
 const EvidenceReportWorkspace = lazy(() => import('./components/EvidenceReportWorkspace.tsx'));
 const CalmBreathePage = lazy(() => import('./components/CalmBreathePage.tsx'));
@@ -15,8 +17,46 @@ const TreatmentContextPage = lazy(() => import('./components/TreatmentContextPag
 const DailyCarePage = lazy(() => import('./components/DailyCarePage.tsx'));
 const TumorLabView = lazy(() => import('./components/TumorLabView.tsx'));
 const DiagnosisAIWorkingPage = lazy(() => import('./components/DiagnosisAIWorkingPage.tsx'));
+const CareHubPage = lazy(() => import('./components/CareHubPage.tsx'));
+const SharedBriefViewer = lazy(() => import('./components/SharedBriefViewer.tsx'));
+const StandaloneQuickToolPage = lazy(() => import('./components/StandaloneQuickToolPage.tsx'));
 
-type PageRoute = LandingPageRoute;
+type PageRoute = LandingPageRoute | 'tool';
+
+const VALID_QUICK_TOOL_IDS: QuickToolId[] = [
+  'brief',
+  'visit-prep',
+  'openfda',
+  'audio',
+  'deid',
+  'caregiver',
+  'red-flags',
+  'timeline',
+  'pubmed',
+  'aid',
+];
+
+function parseHashRoute(rawHash: string): { page: PageRoute; toolId: QuickToolId | null } {
+  const cleaned = rawHash.replace(/^#\/?/, '').trim();
+  if (cleaned.startsWith('tool/')) {
+    const candidate = cleaned.slice('tool/'.length) as QuickToolId;
+    if (VALID_QUICK_TOOL_IDS.includes(candidate)) {
+      return { page: 'tool', toolId: candidate };
+    }
+  }
+  if (
+    cleaned === 'report' ||
+    cleaned === 'calm' ||
+    cleaned === 'diagnosis' ||
+    cleaned === 'daily-care' ||
+    cleaned === 'tumor-lab' ||
+    cleaned === 'care-hub' ||
+    cleaned === 'diagnosis-ai-working'
+  ) {
+    return { page: cleaned, toolId: null };
+  }
+  return { page: 'home', toolId: null };
+}
 
 const STORAGE_KEY_REPORTS = 'cura_recent_report_lookups_v1';
 const STORAGE_KEY_DIAGNOSES = 'cura_recent_diagnosis_history_v1';
@@ -34,22 +74,12 @@ function WorkspaceLoader({ label }: { label: string }) {
 }
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<PageRoute>(() => {
-    const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (
-      hash === 'report' ||
-      hash === 'calm' ||
-      hash === 'diagnosis' ||
-      hash === 'daily-care' ||
-      hash === 'tumor-lab' ||
-      hash === 'diagnosis-ai-working'
-    ) {
-      return hash;
-    }
-    return 'home';
-  });
+  const initialRoute = parseHashRoute(window.location.hash);
+  const [currentPage, setCurrentPage] = useState<PageRoute>(initialRoute.page);
+  const [activeToolId, setActiveToolId] = useState<QuickToolId | null>(initialRoute.toolId);
 
-  const navigateToPage = (page: PageRoute) => {
+  const navigateToPage = (page: LandingPageRoute) => {
+    setActiveToolId(null);
     setCurrentPage(page);
     const targetHash = page === 'home' ? '#/' : `#/${page}`;
     if (window.location.hash !== targetHash) {
@@ -58,21 +88,21 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const navigateToTool = (tool: QuickToolId) => {
+    setActiveToolId(tool);
+    setCurrentPage('tool');
+    const targetHash = `#/tool/${tool}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, '', targetHash);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#/', '').replace('#', '');
-      if (
-        hash === 'report' ||
-        hash === 'calm' ||
-        hash === 'diagnosis' ||
-        hash === 'daily-care' ||
-        hash === 'tumor-lab' ||
-        hash === 'diagnosis-ai-working'
-      ) {
-        setCurrentPage(hash);
-      } else {
-        setCurrentPage('home');
-      }
+      const next = parseHashRoute(window.location.hash);
+      setCurrentPage(next.page);
+      setActiveToolId(next.toolId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -109,10 +139,17 @@ export default function App() {
   const [localDataCleared, setLocalDataCleared] = useState(false);
   const [clearTrigger, setClearTrigger] = useState(0);
   const [dailyCareInitialTab, setDailyCareInitialTab] = useState<
-    'profile' | 'safety' | 'cycle' | 'symptoms' | 'trials'
+    'profile' | 'safety' | 'cycle' | 'symptoms' | 'wintercare' | 'timeline' | 'support' | 'trials'
   >('profile');
+  const [reportInitialAction, setReportInitialAction] = useState<
+    'brief' | 'visit-prep' | 'deid' | 'pubmed' | 'audio' | null
+  >(null);
   const [handoffReportAnalysis, setHandoffReportAnalysis] =
     useState<EvidenceLinkedReportAnalysis | null>(null);
+
+  const handleLaunchQuickTool = (tool: QuickToolId) => {
+    navigateToTool(tool);
+  };
 
   const [savedDiagnosisCount, setSavedDiagnosisCount] = useState<number>(() => {
     try {
@@ -251,8 +288,12 @@ export default function App() {
       localStorage.removeItem(STORAGE_KEY_LLM_CHAT);
       localStorage.removeItem(STORAGE_KEY_PATIENT_PROFILE);
       localStorage.removeItem(STORAGE_KEY_EVIDENCE_HISTORY);
+      localStorage.removeItem('cura_evidence_history_opt_in_v1');
+      localStorage.removeItem('cura_wintercare_logs_optin_v1');
+      localStorage.removeItem('cura_wintercare_instructions_optin_v1');
+      Object.values(CARE_LOCAL_KEYS).forEach((k) => localStorage.removeItem(k));
     } catch {
-      // ignore storage errors
+      setBackupNotice('Could not clear all browser storage keys automatically. Please clear site data in your browser settings.');
     }
     setPatientProfile(DEFAULT_PATIENT_PROFILE);
     setSavedDiagnosisCount(0);
@@ -262,7 +303,27 @@ export default function App() {
     window.setTimeout(() => setLocalDataCleared(false), 3000);
   };
 
+  const sharedBriefParam = new URLSearchParams(window.location.search).get('brief');
+  if (sharedBriefParam && /^[a-zA-Z0-9_\-]{8,128}$/.test(sharedBriefParam)) {
+    return (
+      <AuthProvider>
+        <Suspense fallback={<WorkspaceLoader label="Shared Visit Brief" />}>
+          <SharedBriefViewer
+            briefId={sharedBriefParam}
+            onExit={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('brief');
+              window.history.replaceState({}, '', url.toString());
+              window.location.reload();
+            }}
+          />
+        </Suspense>
+      </AuthProvider>
+    );
+  }
+
   return (
+    <AuthProvider>
     <div className="min-h-screen bg-[#F4F3EE] text-[#111318] flex flex-col overflow-x-hidden">
       {/* Hidden local Care Notebook backup importer */}
       <input
@@ -440,11 +501,12 @@ export default function App() {
             className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-semibold text-[#4D5361]"
           >
             {[
-              { id: 'calm' as PageRoute, label: 'Calm & Breathe' },
-              { id: 'diagnosis' as PageRoute, label: 'Treatment Context' },
-              { id: 'daily-care' as PageRoute, label: 'Daily Care' },
-              { id: 'tumor-lab' as PageRoute, label: 'Tumor Lab' },
-              { id: 'diagnosis-ai-working' as PageRoute, label: 'Clinical Q&A' },
+              { id: 'calm' as LandingPageRoute, label: 'Calm & Breathe' },
+              { id: 'diagnosis' as LandingPageRoute, label: 'Treatment Context' },
+              { id: 'daily-care' as LandingPageRoute, label: 'Daily Care' },
+              { id: 'care-hub' as LandingPageRoute, label: 'Care Notebook' },
+              { id: 'tumor-lab' as LandingPageRoute, label: 'Tumor Lab' },
+              { id: 'diagnosis-ai-working' as LandingPageRoute, label: 'Clinical Q&A' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -480,13 +542,14 @@ export default function App() {
         className="md:hidden flex items-center gap-2 overflow-x-auto px-4 py-2 border-b border-[#DCDAD0] bg-[#F4F3EE]"
       >
         {[
-          { id: 'home' as PageRoute, label: 'Home' },
-          { id: 'report' as PageRoute, label: 'Decode Report' },
-          { id: 'calm' as PageRoute, label: 'Calm & Breathe' },
-          { id: 'diagnosis' as PageRoute, label: 'Treatment Context' },
-          { id: 'daily-care' as PageRoute, label: 'Daily Care' },
-          { id: 'tumor-lab' as PageRoute, label: 'Tumor Lab' },
-          { id: 'diagnosis-ai-working' as PageRoute, label: 'Clinical Q&A' },
+          { id: 'home' as LandingPageRoute, label: 'Home' },
+          { id: 'report' as LandingPageRoute, label: 'Decode Report' },
+          { id: 'calm' as LandingPageRoute, label: 'Calm & Breathe' },
+          { id: 'diagnosis' as LandingPageRoute, label: 'Treatment Context' },
+          { id: 'daily-care' as LandingPageRoute, label: 'Daily Care' },
+          { id: 'care-hub' as LandingPageRoute, label: 'Care Notebook' },
+          { id: 'tumor-lab' as LandingPageRoute, label: 'Tumor Lab' },
+          { id: 'diagnosis-ai-working' as LandingPageRoute, label: 'Clinical Q&A' },
         ].map((nav) => (
           <button
             key={nav.id}
@@ -516,6 +579,7 @@ export default function App() {
             setHandoffReportAnalysis(analysis);
             navigateToPage('report');
           }}
+          onLaunchQuickTool={handleLaunchQuickTool}
         />
       )}
 
@@ -529,6 +593,8 @@ export default function App() {
             onOpenPrivacyModal={() => setShowPrivacyModal(true)}
             clearTrigger={clearTrigger}
             incomingAnalysis={handoffReportAnalysis}
+            initialAction={reportInitialAction}
+            onConsumeInitialAction={() => setReportInitialAction(null)}
             onOpenDoctorSheet={(payload) => {
               setEvidenceSheetPayload(payload);
               setShowDoctorSheetModal(true);
@@ -571,6 +637,36 @@ export default function App() {
             onUpdatePatientProfile={handleUpdatePatientProfile}
             onNavigateHome={() => navigateToPage('home')}
             initialSubTab={dailyCareInitialTab}
+          />
+        </Suspense>
+      )}
+
+      {currentPage === 'care-hub' && (
+        <Suspense fallback={<WorkspaceLoader label="Care Notebook" />}>
+          <CareHubPage
+            onNavigateHome={() => navigateToPage('home')}
+            defaultCancerContext={patientProfile.cancerType}
+            defaultPrimaryMed={patientProfile.currentPrimaryMedication}
+          />
+        </Suspense>
+      )}
+
+      {currentPage === 'tool' && activeToolId && (
+        <Suspense fallback={<WorkspaceLoader label="Tool" />}>
+          <StandaloneQuickToolPage
+            toolId={activeToolId}
+            patientProfile={patientProfile}
+            onNavigateHome={() => navigateToPage('home')}
+          />
+        </Suspense>
+      )}
+
+      {currentPage === 'tool' && activeToolId && (
+        <Suspense fallback={<WorkspaceLoader label="Tool" />}>
+          <StandaloneQuickToolPage
+            toolId={activeToolId}
+            patientProfile={patientProfile}
+            onNavigateHome={() => navigateToPage('home')}
           />
         </Suspense>
       )}
@@ -640,5 +736,6 @@ export default function App() {
         </div>
       </footer>
     </div>
+    </AuthProvider>
   );
 }

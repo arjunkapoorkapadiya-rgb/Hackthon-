@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerPath(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptNum(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isValidMedication(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'kind', 'scheduleText', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'kind', 'scheduleText', 'reminderTime', 'notes', 'active', 'lastTakenDate', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.kind in ['oral', 'infusion', 'supportive', 'supplement']
+        && data.scheduleText is string && data.scheduleText.size() <= 120
+        && isValidOptStr(data, 'reminderTime', 16)
+        && isValidOptStr(data, 'notes', 300)
+        && isValidOptStr(data, 'lastTakenDate', 16)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLabValue(data) {
+      return data.keys().hasAll(['ownerId', 'marker', 'value', 'unit', 'recordedDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'marker', 'value', 'unit', 'refMin', 'refMax', 'recordedDate', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.marker is string && data.marker.size() >= 1 && data.marker.size() <= 40
+        && data.value is number
+        && data.unit is string && data.unit.size() <= 32
+        && isValidOptNum(data, 'refMin')
+        && isValidOptNum(data, 'refMax')
+        && data.recordedDate is string && data.recordedDate.size() <= 16
+        && isValidOptStr(data, 'notes', 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'kind', 'dateIso', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'kind', 'dateIso', 'timeText', 'location', 'notes', 'completed', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.kind in ['oncology', 'infusion', 'scan', 'lab', 'support']
+        && data.dateIso is string && data.dateIso.size() <= 16
+        && isValidOptStr(data, 'timeText', 16)
+        && isValidOptStr(data, 'location', 160)
+        && isValidOptStr(data, 'notes', 300)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['ownerId', 'entryDate', 'mood', 'energy', 'sleep', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'entryDate', 'mood', 'energy', 'sleep', 'note', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.entryDate is string && data.entryDate.size() <= 16
+        && data.mood in ['steady', 'tired', 'anxious', 'hopeful', 'low']
+        && data.energy is number && data.energy >= 1 && data.energy <= 5
+        && data.sleep is number && data.sleep >= 1 && data.sleep <= 5
+        && isValidOptStr(data, 'note', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSymptomLog(data) {
+      return data.keys().hasAll(['ownerId', 'symptomType', 'severity', 'recordedAt', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'symptomType', 'severity', 'recordedAt', 'cycleDay', 'duration', 'coldExposure', 'notes', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.symptomType is string && data.symptomType.size() >= 1 && data.symptomType.size() <= 140
+        && data.severity in ['mild', 'moderate', 'severe']
+        && data.recordedAt is string && data.recordedAt.size() <= 32
+        && isValidOptStr(data, 'cycleDay', 24)
+        && isValidOptStr(data, 'duration', 64)
+        && isValidOptStr(data, 'coldExposure', 120)
+        && isValidOptStr(data, 'notes', 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWalletCard(data) {
+      return data.keys().hasAll(['ownerId', 'patientLabel', 'diagnosisContext', 'activeMeds', 'allergies', 'clinicName', 'clinicPhone', 'emergencyContact', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'patientLabel', 'diagnosisContext', 'activeMeds', 'allergies', 'clinicName', 'clinicPhone', 'emergencyContact', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.patientLabel is string && data.patientLabel.size() <= 100
+        && data.diagnosisContext is string && data.diagnosisContext.size() <= 180
+        && data.activeMeds is string && data.activeMeds.size() <= 300
+        && data.allergies is string && data.allergies.size() <= 200
+        && data.clinicName is string && data.clinicName.size() <= 140
+        && data.clinicPhone is string && data.clinicPhone.size() <= 40
+        && data.emergencyContact is string && data.emergencyContact.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedReport(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'documentCategory', 'overview', 'savedDate', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'documentCategory', 'overview', 'savedDate', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.documentCategory is string && data.documentCategory.size() <= 80
+        && data.overview is string && data.overview.size() <= 1200
+        && data.savedDate is string && data.savedDate.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSharedBrief(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'summaryText', 'createdAt', 'expiresAtIso'])
+        && data.keys().hasOnly(['ownerId', 'title', 'summaryText', 'activeMedsText', 'keyFindingsText', 'questionsText', 'expiresAtIso', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.summaryText is string && data.summaryText.size() <= 1200
+        && isValidOptStr(data, 'activeMedsText', 500)
+        && isValidOptStr(data, 'keyFindingsText', 1600)
+        && isValidOptStr(data, 'questionsText', 1200)
+        && data.expiresAtIso is string && data.expiresAtIso.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /medications/{medId} {
+        allow get: if isOwnerPath(userId) && isValidId(medId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(medId) && isValidMedication(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isOwnerPath(userId) && isValidId(medId) && isValidMedication(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'kind', 'scheduleText', 'reminderTime', 'notes', 'active', 'lastTakenDate', 'updatedAt']);
+        allow delete: if isOwnerPath(userId) && isValidId(medId);
+      }
+
+      match /labValues/{labId} {
+        allow get: if isOwnerPath(userId) && isValidId(labId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(labId) && isValidLabValue(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isOwnerPath(userId) && isValidId(labId) && isValidLabValue(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['marker', 'value', 'unit', 'refMin', 'refMax', 'recordedDate', 'notes', 'updatedAt']);
+        allow delete: if isOwnerPath(userId) && isValidId(labId);
+      }
+
+      match /appointments/{apptId} {
+        allow get: if isOwnerPath(userId) && isValidId(apptId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(apptId) && isValidAppointment(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isOwnerPath(userId) && isValidId(apptId) && isValidAppointment(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'dateIso', 'timeText', 'location', 'notes', 'completed', 'updatedAt']);
+        allow delete: if isOwnerPath(userId) && isValidId(apptId);
+      }
+
+      match /journalEntries/{entryId} {
+        allow get: if isOwnerPath(userId) && isValidId(entryId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(entryId) && isValidJournalEntry(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isOwnerPath(userId) && isValidId(entryId) && isValidJournalEntry(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['entryDate', 'mood', 'energy', 'sleep', 'note', 'updatedAt']);
+        allow delete: if isOwnerPath(userId) && isValidId(entryId);
+      }
+
+      match /symptomLogs/{logId} {
+        allow get: if isOwnerPath(userId) && isValidId(logId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(logId) && isValidSymptomLog(incoming()) && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwnerPath(userId) && isValidId(logId);
+      }
+
+      match /walletCard/{cardId} {
+        allow get: if isOwnerPath(userId) && cardId == 'current';
+        allow list: if false;
+        allow create: if isOwnerPath(userId) && cardId == 'current' && isValidWalletCard(incoming()) && incoming().updatedAt == request.time;
+        allow update: if isOwnerPath(userId) && cardId == 'current' && isValidWalletCard(incoming()) && incoming().ownerId == existing().ownerId && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['patientLabel', 'diagnosisContext', 'activeMeds', 'allergies', 'clinicName', 'clinicPhone', 'emergencyContact', 'updatedAt']);
+        allow delete: if isOwnerPath(userId) && cardId == 'current';
+      }
+
+      match /savedReports/{reportId} {
+        allow get: if isOwnerPath(userId) && isValidId(reportId);
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwnerPath(userId) && isValidId(reportId) && isValidSavedReport(incoming()) && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwnerPath(userId) && isValidId(reportId);
+      }
+    }
+
+    // Non-listable read-only doctor brief snapshot fetched strictly by exact unguessable ID
+    match /sharedBriefs/{briefId} {
+      allow get: if isValidId(briefId);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(briefId) && isValidSharedBrief(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(briefId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

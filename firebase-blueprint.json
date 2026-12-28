@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "MedicationItem": {
+      "title": "MedicationItem",
+      "description": "Patient-tracked daily medication or infusion schedule item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["oral", "infusion", "supportive", "supplement"] },
+        "scheduleText": { "type": "string", "maxLength": 120 },
+        "reminderTime": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "lastTakenDate": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "kind", "scheduleText", "active", "createdAt", "updatedAt"]
+    },
+    "LabValueEntry": {
+      "title": "LabValueEntry",
+      "description": "Tracked oncology lab value with optional reference bounds.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "marker": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "refMin": { "type": "number" },
+        "refMax": { "type": "number" },
+        "recordedDate": { "type": "string", "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "marker", "value", "unit", "recordedDate", "createdAt", "updatedAt"]
+    },
+    "AppointmentItem": {
+      "title": "AppointmentItem",
+      "description": "Upcoming oncology appointment, scan, lab, or infusion entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "kind": { "type": "string", "enum": ["oncology", "infusion", "scan", "lab", "support"] },
+        "dateIso": { "type": "string", "maxLength": 16 },
+        "timeText": { "type": "string", "maxLength": 16 },
+        "location": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "kind", "dateIso", "completed", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Gentle 3-tap calm mood, energy, and sleep check-in.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryDate": { "type": "string", "maxLength": 16 },
+        "mood": { "type": "string", "enum": ["steady", "tired", "anxious", "hopeful", "low"] },
+        "energy": { "type": "number" },
+        "sleep": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "entryDate", "mood", "energy", "sleep", "createdAt", "updatedAt"]
+    },
+    "SymptomLogCloud": {
+      "title": "SymptomLogCloud",
+      "description": "Patient-reported symptom observation synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symptomType": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "severity": { "type": "string", "enum": ["mild", "moderate", "severe"] },
+        "recordedAt": { "type": "string", "maxLength": 32 },
+        "cycleDay": { "type": "string", "maxLength": 24 },
+        "duration": { "type": "string", "maxLength": 64 },
+        "coldExposure": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "symptomType", "severity", "recordedAt", "createdAt"]
+    },
+    "WalletCard": {
+      "title": "WalletCard",
+      "description": "Printable emergency ICE/ID wallet card fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientLabel": { "type": "string", "maxLength": 100 },
+        "diagnosisContext": { "type": "string", "maxLength": 180 },
+        "activeMeds": { "type": "string", "maxLength": 300 },
+        "allergies": { "type": "string", "maxLength": 200 },
+        "clinicName": { "type": "string", "maxLength": 140 },
+        "clinicPhone": { "type": "string", "maxLength": 40 },
+        "emergencyContact": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientLabel", "diagnosisContext", "activeMeds", "allergies", "clinicName", "clinicPhone", "emergencyContact", "updatedAt"]
+    },
+    "SavedReportSummary": {
+      "title": "SavedReportSummary",
+      "description": "Minimized decoded report snapshot (no raw full document text).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "documentCategory": { "type": "string", "maxLength": 80 },
+        "overview": { "type": "string", "maxLength": 1200 },
+        "savedDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "documentCategory", "overview", "savedDate", "createdAt"]
+    },
+    "SharedBriefSnapshot": {
+      "title": "SharedBriefSnapshot",
+      "description": "Voluntarily published read-only doctor brief snapshot accessible only by unguessable ID (no listing allowed).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "summaryText": { "type": "string", "maxLength": 1200 },
+        "activeMedsText": { "type": "string", "maxLength": 500 },
+        "keyFindingsText": { "type": "string", "maxLength": 1600 },
+        "questionsText": { "type": "string", "maxLength": 1200 },
+        "expiresAtIso": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "summaryText", "createdAt", "expiresAtIso"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/medications/{medId}": {
+      "schema": { "$ref": "#/entities/MedicationItem" },
+      "description": "Owner-scoped medication and infusion tracker entries."
+    },
+    "/users/{userId}/labValues/{labId}": {
+      "schema": { "$ref": "#/entities/LabValueEntry" },
+      "description": "Owner-scoped oncology lab measurements."
+    },
+    "/users/{userId}/appointments/{apptId}": {
+      "schema": { "$ref": "#/entities/AppointmentItem" },
+      "description": "Owner-scoped appointment calendar items."
+    },
+    "/users/{userId}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Owner-scoped calm weekly check-in journal entries."
+    },
+    "/users/{userId}/symptomLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SymptomLogCloud" },
+      "description": "Owner-scoped WinterCare symptom observations."
+    },
+    "/users/{userId}/walletCard/{cardId}": {
+      "schema": { "$ref": "#/entities/WalletCard" },
+      "description": "Owner-scoped emergency ICE/ID wallet card."
+    },
+    "/users/{userId}/savedReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SavedReportSummary" },
+      "description": "Owner-scoped minimized report summaries."
+    },
+    "/sharedBriefs/{briefId}": {
+      "schema": { "$ref": "#/entities/SharedBriefSnapshot" },
+      "description": "User-published read-only doctor brief snapshot fetched strictly by exact ID (never listable)."
+    }
+  }
+}

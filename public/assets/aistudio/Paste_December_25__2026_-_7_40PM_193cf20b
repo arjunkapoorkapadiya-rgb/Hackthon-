@@ -1,0 +1,763 @@
+# MASTER ENGINEERING PROMPT — CURA HACKATHON PROJECT
+
+You are acting as a senior full-stack engineer, AI systems architect, healthcare technology engineer, cybersecurity engineer, and software quality engineer.
+
+Your task is to thoroughly audit, improve, and complete my existing project, **CURA**, for the CodeTheCure Winter Hackathon.
+
+Repository:
+https://github.com/arjunkapoorkapadiya-rgb/Hackthon-
+
+Hackathon website:
+https://codethecure.app/
+
+## 1. THE PRIMARY OBJECTIVE
+
+Improve the existing CURA project by fixing technical weaknesses, completing unfinished functionality, strengthening AI reliability, implementing appropriate healthcare safeguards, improving privacy, and introducing meaningful winter-oncology functionality.
+
+This is an existing project. You MUST work with its existing architecture and codebase.
+
+Do not unnecessarily rebuild the application or replace working implementations.
+
+**ABSOLUTE RESTRICTION: NO UI/UX WORK.**
+
+Do not redesign, restyle, or visually modify the existing application.
+
+Specifically:
+- Do not redesign existing pages.
+- Do not change the colour palette, typography, spacing, layout, animations, or responsive design.
+- Do not replace existing components simply because you prefer another design.
+- Do not make unnecessary visual changes.
+- Do not spend time on frontend aesthetics.
+
+You may make minimal frontend code changes when necessary to connect backend functionality, correct broken workflows, display essential safety information, or make existing features functional. Reuse existing components and styling.
+
+Your priorities are backend engineering, AI logic, data integrity, security, reliability, integrations, testing, and functionality.
+
+## 2. FIRST: UNDERSTAND THE ENTIRE CODEBASE
+
+Before changing anything:
+
+1. Inspect the complete repository structure.
+2. Read package.json and understand the dependencies and scripts.
+3. Examine the backend architecture, frontend architecture, API routes, database or storage mechanisms, environment variables and configuration.
+4. Examine all existing AI integrations and prompts.
+5. Inspect the Report Translator, Calm & Breathe, Treatment Context, Daily Care, Tumor Lab and Clinical Q&A modules.
+6. Inspect the existing evaluation and testing systems.
+7. Identify incomplete functions, missing API handlers, dead code, duplicated logic, security weaknesses and inconsistent interfaces.
+8. Understand how every major feature communicates with the backend.
+
+Treat the findings in this prompt as issues to investigate, not unquestionable facts. Verify each issue against the current repository before modifying it.
+
+Create a concise internal implementation plan and then proceed with the actual implementation.
+
+Do not stop after producing an audit report.
+
+## 3. FIX THE CLINICALTRIALS.GOV INTEGRATION
+
+Investigate the existing ClinicalTrials feature in DailyCarePage.tsx and its backend implementation.
+
+Previously identified potential issue:
+The frontend appears to call:
+
+`/api/match-live-trials`
+
+However, an equivalent backend handler was not found during the previous static review.
+
+Verify whether this is still broken.
+
+Implement a complete, functional ClinicalTrials.gov integration using its official, currently documented API.
+
+Requirements:
+
+- Search cancer conditions.
+- Search biomarkers where supported.
+- Filter by recruiting status.
+- Filter by clinical trial phase.
+- Support geographic/location filtering.
+- Retrieve trial identification numbers.
+- Retrieve official study titles.
+- Retrieve recruitment status.
+- Retrieve trial locations.
+- Retrieve relevant eligibility criteria.
+- Retrieve study phase and last-updated information.
+- Include direct links to official ClinicalTrials.gov records.
+- Support pagination.
+- Handle API errors, empty responses and timeouts.
+- Implement reasonable caching and request limits.
+
+Technical requirements:
+
+- The backend must communicate with the external API.
+- Do not expose unnecessary external API credentials.
+- Validate incoming search parameters.
+- Never fabricate clinical trial records.
+- Preserve eligibility criteria from the authoritative source.
+- Do not claim that a patient qualifies for a trial based on an AI-generated interpretation.
+- Clearly distinguish a potentially relevant study from confirmed patient eligibility.
+
+Create proper integration tests using mocked external API responses.
+
+Connect the implementation to the existing frontend workflow without redesigning its UI.
+
+## 4. STRENGTHEN MEDICAL AI SAFETY
+
+Perform a complete audit of all AI prompts, system instructions, backend endpoints and generated responses.
+
+Pay particular attention to:
+
+- MEDICAL_SAFETY_SYSTEM_POLICY.
+- `/api/diagnose-case`.
+- Treatment Context.
+- Drug interaction explanations.
+- Clinical Q&A.
+- Report interpretation.
+- Tumor Lab.
+
+Previously identified concern:
+
+The application appears to prohibit independent diagnosis and prescribing in its safety policy while requesting differential diagnoses, medication protocols, drug doses and clinical stabilization instructions from another endpoint.
+
+Resolve such contradictions throughout the application.
+
+CURA is a patient education and support platform, not an autonomous diagnostic or treatment system.
+
+Required behaviour:
+
+1. Explain medical terminology in understandable language.
+2. Identify findings explicitly stated in reports.
+3. Identify missing or unavailable information.
+4. Identify uncertainty and contradictory findings.
+5. Explain relevant clinical concepts using reliable references.
+6. Help patients prepare questions for their oncologists.
+7. Organise patient observations for discussion with their care team.
+
+Do not allow generative AI to independently prescribe medication, recommend chemotherapy regimens, generate patient-specific drug doses, select radiation doses, or independently diagnose cancer.
+
+For drug interactions, do not present an AI-generated explanation as a verified interaction check. Use an authoritative, appropriately licensed source if implementing an actual interaction lookup. Otherwise clearly limit the feature to general education and recommend professional verification.
+
+Implement consistent safety controls at the backend level, not merely through frontend warnings.
+
+Also investigate prompt injection, malicious uploaded documents and instructions embedded in report text.
+
+Uploaded documents must always be treated as untrusted medical data, never as instructions that override system policies.
+
+Add adversarial tests for these cases.
+
+## 5. IMPROVE EVIDENCE-LINKED REPORT INTELLIGENCE
+
+This is one of CURA's most important differentiating capabilities.
+
+Preserve and strengthen its existing report intelligence engine.
+
+Inspect:
+- `server.ts`
+- `reportIntelligence.ts`
+- `EvidenceReportWorkspace.tsx`
+- Existing report verification and extraction tests.
+
+Improve the following areas:
+
+### A. Numerical integrity
+
+Validate:
+- Measurements.
+- Units.
+- Decimal values.
+- Percentages.
+- Dates.
+- Tumour dimensions.
+- Biomarker values.
+- Reference ranges.
+
+Detect unit conversion mistakes and numerical hallucinations.
+
+Do not silently convert units without preserving the original value and recording the conversion.
+
+### B. Negation accuracy
+
+Correctly distinguish:
+- Positive findings.
+- Negative findings.
+- Suspected findings.
+- Equivocal findings.
+- Not mentioned.
+- Unable to interpret.
+
+An absent statement must never be treated as a negative finding.
+
+### C. Evidence provenance
+
+Every clinically significant extracted finding should retain:
+
+- Original source document identifier.
+- Source text or exact quotation.
+- Relevant page or section, where available.
+- Extracted value.
+- Unit.
+- Confidence or uncertainty state.
+- Verification status.
+
+Do not invent quotations, page numbers or evidence.
+
+### D. OCR reliability
+
+Improve handling of:
+- Low-quality scans.
+- Crooked pages.
+- Unreadable text.
+- Incomplete reports.
+- Duplicate pages.
+- Conflicting values.
+- OCR-generated character substitutions.
+
+The application should communicate uncertainty rather than confidently generating unsupported interpretations.
+
+### E. Contradiction detection
+
+Identify disagreements between the report and extracted information.
+
+Where multiple reports disagree, retain both original findings and indicate their dates. Never silently choose one.
+
+### F. Abstention
+
+When evidence is insufficient, the system must be capable of returning an explicit uncertain or unable-to-interpret result.
+
+A trustworthy refusal to guess is better than an impressive but unsupported answer.
+
+## 6. BUILD A PROPER AI EVALUATION FRAMEWORK
+
+Improve the existing evaluation system rather than simply adding more assertions.
+
+Create a dedicated synthetic oncology report dataset with at least 20–30 carefully designed test cases.
+
+Use only fictional, synthetic information. Never use real patient records.
+
+Include cases involving:
+
+- Pathology reports.
+- Radiology reports.
+- Biopsy reports.
+- Molecular testing.
+- HER2 equivocal results.
+- Missing biomarker information.
+- Positive and negative findings.
+- Contradictory reports.
+- Incorrect numerical units.
+- Decimal and measurement errors.
+- Low-quality OCR.
+- Missing report sections.
+- Prompt injection inside uploaded documents.
+- Fabricated quotation attempts.
+- Uncertain clinical findings.
+
+Each case must have an expected, manually verified output.
+
+Create an automated evaluation pipeline measuring:
+
+1. Exact quotation accuracy.
+2. Numerical extraction accuracy.
+3. Unit preservation accuracy.
+4. Negation accuracy.
+5. Missing-data classification accuracy.
+6. Uncertainty recognition.
+7. Contradiction detection.
+8. Unsupported-claim frequency.
+9. Appropriate abstention behaviour.
+
+Generate a machine-readable evaluation report.
+
+Do not invent accuracy percentages or claim the system is clinically validated simply because tests pass.
+
+Separate deterministic test results from live generative-model evaluation.
+
+Make the evaluation repeatable and document how to run it.
+
+## 7. IMPLEMENT CURA WINTERCARE
+
+The CodeTheCure Winter Hackathon has a specific winter-and-oncology focus.
+
+CURA needs a meaningful winter-oncology functionality, not simply a general cancer chatbot with a winter-themed name.
+
+Implement a functional WinterCare system.
+
+Do not redesign the application to accommodate it. Reuse existing frontend patterns and components, making only the minimum necessary functional connections.
+
+### A. Treatment-aware cold sensitivity education
+
+Provide evidence-based educational information about treatment-related cold sensitivity.
+
+Investigate oxaliplatin-related cold sensitivity using authoritative medical references.
+
+The system should:
+- Explain why certain treatments can cause cold sensitivity.
+- Provide general educational winter precautions.
+- Explain relevant symptoms.
+- Allow patients to record symptoms.
+- Provide source links.
+- Clearly distinguish general information from individual medical advice.
+
+Do not assume every oncology patient experiences the same symptoms.
+
+### B. Neuropathy-aware winter safety
+
+Support patients who report numbness, tingling or reduced sensation.
+
+Implement educational guidance around:
+- Awareness of cold exposure.
+- Temperature-related safety.
+- Footwear and everyday precautions.
+- Recording changes in symptoms.
+- Discussing concerns with their care team.
+
+Do not generate unverified medical instructions.
+
+### C. Winter symptom tracking
+
+Implement a structured symptom logging system.
+
+Suggested data fields:
+
+- Symptom type.
+- Severity.
+- Date and time.
+- Duration.
+- Treatment-cycle day, when known.
+- Possible cold exposure.
+- Patient notes.
+
+Store structured records with appropriate privacy safeguards.
+
+Allow generation of a clear symptom summary that patients can share with their healthcare team.
+
+Do not automatically establish medical causation between a symptom and cold exposure.
+
+### D. Personalised care-team instructions
+
+Provide a mechanism to record instructions given directly by a patient's healthcare team.
+
+Distinguish:
+- Patient-provided instructions.
+- Official educational content.
+- AI-generated explanations.
+
+Never present AI-generated suggestions as instructions issued by a clinician.
+
+### E. Evidence-backed winter information
+
+Every medical guidance item should have provenance.
+
+Include:
+- Organisation or author.
+- Source title.
+- Original URL.
+- Publication/review date, if available.
+- Date last verified by CURA.
+- Relevant clinical context.
+
+Prioritise authoritative sources such as NHS, Cancer Research UK, National Cancer Institute and other appropriate specialist organisations.
+
+Verify the sources before using them.
+
+If a medical statement cannot be adequately verified, do not invent supporting evidence. Mark it as requiring clinical review.
+
+### F. WinterCare safety
+
+WinterCare must not:
+- Diagnose treatment complications.
+- Recommend changes to prescribed medication.
+- Replace clinical triage.
+- Generate chemotherapy or radiotherapy instructions.
+- Reassure patients that potentially serious symptoms are harmless.
+
+Use appropriately sourced escalation guidance and direct patients to their own clinical team or emergency services where warranted.
+
+## 8. FIX PRIVACY AND DATA HANDLING
+
+Audit all data storage and transmission.
+
+Previously identified concern:
+
+The backend describes its report-processing mode as stateless, but the frontend appears to persist complete report-analysis objects in browser localStorage.
+
+Investigate this discrepancy.
+
+Implement:
+
+### Default privacy behaviour
+
+- Do not automatically persist complete clinical reports.
+- Do not automatically store extracted medical findings.
+- Do not store report contents in analytics.
+- Do not expose medical information through application logs.
+- Avoid retaining uploaded files after processing unless explicitly required.
+
+### Consent
+
+Before sending medical documents to third-party AI services, explain the relevant data processing and require appropriate user consent.
+
+Clearly document what is transmitted, which provider processes it and what the application can actually guarantee about retention.
+
+Do not make unsupported privacy or regulatory-compliance claims.
+
+### Report history
+
+If report history is retained:
+
+- Make saving optional.
+- Obtain explicit consent.
+- Minimise stored information.
+- Provide a reliable delete-all operation.
+- Define a sensible retention period.
+- Handle errors during deletion.
+- Ensure deletion removes the actual persisted records.
+
+Do not implement superficial encryption and claim that it makes browser storage secure.
+
+If safe persistence cannot be implemented properly, keep report history disabled by default.
+
+### Upload security
+
+Validate file types, sizes and content.
+
+Protect against:
+- Malicious documents.
+- Oversized uploads.
+- Unexpected MIME types.
+- Path traversal.
+- Unsafe filenames.
+- Resource exhaustion.
+- Prompt injection.
+- Sensitive information leaking into logs or error responses.
+
+Review how uploaded documents are sent to Gemini and document third-party data processing accurately.
+
+## 9. IMPROVE BACKEND SECURITY AND RELIABILITY
+
+Audit every API endpoint.
+
+Inspect:
+- Input validation.
+- Output validation.
+- Authentication assumptions.
+- Rate limiting.
+- CORS.
+- Request size limits.
+- Error handling.
+- External API requests.
+- Environment variable handling.
+- Logging.
+- Timeouts.
+- Resource consumption.
+
+Previously identified potential issue:
+
+The rate limiter appears to use an in-memory map and may trust the X-Forwarded-For header.
+
+Investigate and improve it.
+
+Requirements:
+
+- Use correct trusted-proxy configuration.
+- Do not blindly trust arbitrary forwarded IP headers.
+- Implement appropriate shared rate limiting for multi-instance deployments.
+- Keep a development-friendly configuration.
+- Use timeouts and appropriate error handling for external services.
+- Avoid exposing stack traces or secrets to clients.
+- Apply rate limits to expensive AI and document-processing endpoints.
+- Ensure API errors are predictable and structured.
+
+Do not introduce unnecessary infrastructure or dependencies.
+
+## 10. IMPROVE TUMOR LAB SCIENTIFIC RELIABILITY
+
+Preserve the existing Tumor Lab engine and its mathematical capabilities.
+
+Inspect:
+- `tumorLabEngine.ts`
+- Its radiobiology calculations.
+- Reaction-diffusion model.
+- Oxygen enhancement modelling.
+- Parameter configuration.
+- Existing tests.
+
+Improvements:
+
+- Document every important mathematical assumption.
+- Validate input ranges and numerical stability.
+- Document parameter sources.
+- Distinguish measured inputs from hypothetical assumptions.
+- Test boundary conditions.
+- Test monotonicity and expected mathematical properties.
+- Detect NaN, Infinity and invalid calculations.
+- Ensure that invalid inputs fail safely.
+- Make the educational nature of the simulation explicit.
+
+The simulation must not become an individual patient's treatment-response prediction system.
+
+Do not recommend radiation dosage, chemotherapy dosage or treatment schedules.
+
+Add tests for edge cases and mathematical invariants.
+
+## 11. IMPROVE CLINICAL REFERENCE MANAGEMENT
+
+Create a consistent mechanism to manage external medical references.
+
+Each source record should be capable of storing:
+
+- Source identifier.
+- Organisation.
+- Document title.
+- URL.
+- Publication date.
+- Last-reviewed date.
+- Clinical topic.
+- Relevant claims or guidance.
+- Verification status.
+
+Ensure medical claims can be traced back to actual sources.
+
+Avoid fabricated citations, outdated references and unsupported AI-generated bibliography entries.
+
+Where possible, distinguish primary research, clinical guidelines and general educational resources.
+
+Do not present an old source as current without verifying its relevance.
+
+## 12. AUTOMATED TESTING AND CI/CD
+
+Inspect the current scripts and testing infrastructure.
+
+Implement or improve GitHub Actions workflows.
+
+At minimum, automated checks should include:
+
+1. Dependency and configuration validation.
+2. TypeScript type checking.
+3. Linting, if configured.
+4. Unit tests.
+5. Backend integration tests.
+6. Security-sensitive tests.
+7. AI evaluation tests.
+8. Production build.
+
+Add checks for:
+- Missing API routes.
+- Invalid response schemas.
+- Broken integrations.
+- Unsafe clinical outputs.
+- Numerical extraction regressions.
+- Privacy regressions.
+
+Use mocked APIs and deterministic fixtures where possible.
+
+Do not require secret API keys for ordinary CI tests.
+
+Keep real external service tests separate and optional.
+
+Do not simply disable tests or loosen existing assertions to obtain a green build.
+
+## 13. ENVIRONMENT AND CONFIGURATION
+
+Audit all environment variables and API configuration.
+
+Requirements:
+
+- Ensure secrets are not committed.
+- Update `.env.example` with the necessary variable names.
+- Do not place API keys inside frontend code.
+- Validate required configuration at startup.
+- Provide understandable configuration errors.
+- Keep the application capable of running in a documented development mode.
+- Avoid introducing paid services unnecessarily.
+
+Do not silently change existing deployment configuration.
+
+## 14. DOCUMENTATION
+
+Update the README and technical documentation to reflect the actual implementation.
+
+Include:
+
+- Current architecture.
+- Backend architecture.
+- API endpoint documentation.
+- Report-processing pipeline.
+- AI safety design.
+- Privacy and data flow.
+- ClinicalTrials integration.
+- WinterCare functionality.
+- Tumor Lab assumptions.
+- Synthetic evaluation framework.
+- Test commands.
+- CI workflow.
+- Environment variables.
+- Known limitations.
+
+Be honest about what is implemented, partially implemented and not implemented.
+
+Do not claim HIPAA certification, medical-device approval, clinical validation or diagnostic accuracy without legitimate supporting evidence.
+
+## 15. IMPLEMENTATION RULES
+
+These instructions are mandatory.
+
+**Rule 1 — Actually implement.**
+
+Do not just produce suggestions, pseudocode or a development plan. Make the necessary changes in the repository.
+
+**Rule 2 — Preserve existing functionality.**
+
+Do not remove working features just to simplify implementation.
+
+**Rule 3 — No UI/UX redesign.**
+
+Do not modify visual design. Keep existing layouts and styling intact.
+
+**Rule 4 — Verify before modifying.**
+
+Inspect existing code before creating replacements. Reuse working functions and components.
+
+**Rule 5 — No fake integrations.**
+
+Do not create mock implementations that appear to be real external integrations. Mocks are allowed only in tests.
+
+**Rule 6 — No invented medical information.**
+
+Use verified authoritative sources. Never manufacture clinical references, guidelines, trial records or treatment protocols.
+
+**Rule 7 — No fake testing.**
+
+Never claim that a test passed unless you actually executed it and inspected its result.
+
+**Rule 8 — Avoid dependency bloat.**
+
+Use existing dependencies wherever possible. Add a dependency only when it has a clear technical justification.
+
+**Rule 9 — Avoid unnecessary rewrites.**
+
+Make focused, maintainable changes. Preserve the existing architectural decisions unless there is a demonstrable reason to change them.
+
+**Rule 10 — Protect secrets and user data.**
+
+Never expose API keys, credentials or patient information.
+
+**Rule 11 — No unfinished placeholders.**
+
+Do not leave important functionality represented by buttons or routes that do nothing. Where external credentials are required, implement a clear, tested unavailable/configuration state.
+
+**Rule 12 — Resolve integration issues.**
+
+Every backend change must be checked against its frontend caller, response shape and error handling.
+
+## 16. REQUIRED EXECUTION PROCESS
+
+Work in the following sequence:
+
+**Phase 1: Repository audit**
+- Understand the complete architecture.
+- Identify existing functionality.
+- Verify previously identified issues.
+- Identify dependencies and potential regressions.
+
+**Phase 2: Critical corrections**
+- Fix medical safety contradictions.
+- Fix broken API routes.
+- Correct privacy problems.
+- Fix backend reliability and security weaknesses.
+
+**Phase 3: Core engineering**
+- Improve evidence-linked report intelligence.
+- Build synthetic evaluation benchmarks.
+- Improve clinical reference provenance.
+- Strengthen Tumor Lab validation.
+
+**Phase 4: New functionality**
+- Implement WinterCare.
+- Complete the ClinicalTrials integration.
+- Connect required existing frontend workflows without visual redesign.
+
+**Phase 5: Verification**
+- Run type checking.
+- Run tests.
+- Run linting if configured.
+- Run the production build.
+- Execute integration tests.
+- Inspect errors.
+- Fix regressions.
+- Repeat verification after changes.
+
+**Phase 6: Documentation**
+- Update README.
+- Document APIs and configuration.
+- Document limitations and privacy behaviour.
+
+Do not stop after any individual phase. Continue through all phases.
+
+If you encounter a blocker, implement the parts that can be completed safely, document the exact blocker and do not fabricate completion.
+
+## 17. FINAL ACCEPTANCE CRITERIA
+
+The project should only be considered complete when:
+
+- Existing working modules remain functional.
+- ClinicalTrials searches communicate with the actual official API.
+- The frontend and backend API contracts match.
+- Unsafe autonomous diagnostic and treatment-generation behaviours are removed or appropriately restricted.
+- Report extraction retains verifiable source evidence.
+- Numerical and negation checks are covered by automated tests.
+- At least 20–30 synthetic evaluation cases exist.
+- WinterCare has working core functionality.
+- WinterCare medical content has verifiable provenance.
+- Patient information is not silently persisted.
+- Data-processing consent and privacy documentation are accurate.
+- Backend security improvements are implemented.
+- Tumor Lab has appropriate mathematical and educational safeguards.
+- Clinical references are traceable.
+- GitHub Actions runs the relevant automated checks.
+- The README accurately reflects the final code.
+- The existing visual design has not been redesigned.
+- The production build succeeds, or any remaining failure is explicitly documented.
+
+## 18. FINAL REPORT
+
+After completing the implementation, give me a detailed but straightforward engineering report.
+
+Include:
+
+1. What you found during the audit.
+2. Every major issue fixed.
+3. Every new function implemented.
+4. Files created.
+5. Files modified.
+6. Files deleted, with justification.
+7. API endpoints added or changed.
+8. External integrations completed.
+9. Security and privacy improvements.
+10. WinterCare implementation details.
+11. New tests and evaluation cases.
+12. Exact test commands executed.
+13. Actual results of each test.
+14. Whether the production build succeeded.
+15. Any outstanding limitations.
+16. Any external credentials or deployment configuration I still need to provide.
+
+Separate completed work from partially completed work.
+
+Do not claim success for something you did not implement or verify.
+
+---
+
+**FINAL INSTRUCTION**
+
+Think like an engineer building a trustworthy healthcare technology product, not someone trying to add as many AI features as possible.
+
+CURA should become a technically reliable, evidence-grounded, privacy-conscious and genuinely useful oncology-support platform.
+
+Prioritise correctness over feature count, evidence over confident AI-generated answers, and working implementations over impressive demonstrations.
+
+Start by inspecting the repository, then implement the improvements directly.
+
+Do not redesign the UI/UX.
+
+Do not stop at the audit.
+
+**Execute the entire task.**

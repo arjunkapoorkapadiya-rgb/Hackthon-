@@ -13,6 +13,18 @@ import {
 } from 'lucide-react';
 import type { EvidenceLinkedReportAnalysis } from '../lib/reportIntelligence.ts';
 
+export type QuickToolId =
+  | 'brief'
+  | 'visit-prep'
+  | 'openfda'
+  | 'audio'
+  | 'deid'
+  | 'caregiver'
+  | 'red-flags'
+  | 'timeline'
+  | 'pubmed'
+  | 'aid';
+
 export type LandingPageRoute =
   | 'home'
   | 'report'
@@ -20,6 +32,7 @@ export type LandingPageRoute =
   | 'diagnosis'
   | 'daily-care'
   | 'tumor-lab'
+  | 'care-hub'
   | 'diagnosis-ai-working';
 
 interface LandingHomePageProps {
@@ -30,7 +43,25 @@ interface LandingHomePageProps {
   onExportNotebook: () => void;
   onTriggerImportNotebook: () => void;
   onOpenReportWithAnalysis?: (analysis: EvidenceLinkedReportAnalysis) => void;
+  onLaunchQuickTool?: (tool: QuickToolId) => void;
 }
+
+const HERO_QUICK_TOOLS: {
+  id: QuickToolId;
+  label: string;
+  title: string;
+}[] = [
+  { id: 'brief', label: '1-Page Brief', title: 'Printable 1-Page Appointment Brief (PDF)' },
+  { id: 'visit-prep', label: 'Visit Prep', title: 'Oncologist Question Generator & Live Visit Prep Notes' },
+  { id: 'openfda', label: 'OpenFDA', title: 'Live OpenFDA Drug Label & NLM RxNorm Lookup' },
+  { id: 'audio', label: 'Audio & Lang', title: 'Plain-Language Read-Aloud & Multilingual Mode' },
+  { id: 'deid', label: 'De-ID Scrub', title: 'On-Device De-Identification Scrubber' },
+  { id: 'caregiver', label: 'Caregiver', title: 'Caregiver Handoff Summary' },
+  { id: 'red-flags', label: 'Red Flags', title: 'Rule-Based Red-Flag Symptom Triage Card' },
+  { id: 'timeline', label: 'Timeline', title: 'Visual Oncology Timeline' },
+  { id: 'pubmed', label: 'PubMed', title: 'Live PubMed & NCI Literature Evidence Drawer' },
+  { id: 'aid', label: 'Aid & Grants', title: 'Financial Toxicity & Winter Support Navigator' },
+];
 
 const SINGLE_HOME_SAMPLE = {
   category: 'Sample Biopsy & IHC Report',
@@ -73,6 +104,7 @@ export default function LandingHomePage({
   onExportNotebook,
   onTriggerImportNotebook,
   onOpenReportWithAnalysis,
+  onLaunchQuickTool,
 }: LandingHomePageProps) {
   const [previewTab, setPreviewTab] = useState<'note' | 'simplified' | 'questions'>('simplified');
   const [pasteMode, setPasteMode] = useState(false);
@@ -111,7 +143,24 @@ export default function LandingHomePage({
 
   return (
     <main id="main-content" className="flex-1 bg-[#F4F3EE] text-[#111318]">
-      <section className="max-w-[1120px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-10 sm:pt-16 sm:pb-12">
+      <section className="max-w-[1120px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 sm:pt-5 sm:pb-12">
+        <nav
+          aria-label="Quick tools"
+          className="flex items-center justify-start md:justify-center gap-x-5 lg:gap-x-6 overflow-x-auto pb-3 mb-7 sm:mb-9 border-b border-[#DCDAD0]"
+        >
+          {HERO_QUICK_TOOLS.map((tool) => (
+            <button
+              key={tool.id}
+              type="button"
+              title={tool.title}
+              onClick={() => onLaunchQuickTool?.(tool.id)}
+              className="text-xs font-semibold text-[#4D5361] hover:text-[#0F5132] py-0.5 border-b border-transparent hover:border-[#0F5132] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {tool.label}
+            </button>
+          ))}
+        </nav>
+
         <div className="max-w-2xl space-y-6">
           <h1
             className="text-[2.6rem] sm:text-[3.75rem] font-extrabold text-[#111318] tracking-[-0.035em] leading-[1.04]"

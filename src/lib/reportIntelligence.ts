@@ -1,4 +1,5 @@
 import { findMatchingGlossaryEntries } from '../data/oncologyGlossary.ts';
+import { detectPromptInjectionAttempt } from './security.ts';
 
 export type DocumentCategory =
   | 'Histopathology Report'
@@ -98,7 +99,10 @@ export interface VerificationFlag {
     | 'missing_vs_negative_conflation'
     | 'safety_language_guardrail'
     | 'ocr_clarity_limitation'
-    | 'conflicting_measurements';
+    | 'conflicting_measurements'
+    | 'prompt_injection_detected'
+    | 'duplicate_or_repeated_content'
+    | 'insufficient_evidence_abstention';
   message: string;
 }
 
@@ -111,6 +115,10 @@ export interface DeterministicVerificationAudit {
   negationPreservationPassed: boolean;
   qualifierPreservationPassed: boolean;
   safetyGuardrailPassed: boolean;
+  promptInjectionDetected?: boolean;
+  duplicateContentDetected?: boolean;
+  abstentionRecommended?: boolean;
+  abstentionReason?: string;
   readabilityGradeLevel: number;
   urgentRedFlagsDetected: string[];
   flags: VerificationFlag[];
@@ -561,6 +569,27 @@ export function detectUrgentRedFlags(sourceText: string): string[] {
   return hits;
 }
 
+/**
+ * Detect repeated / duplicate paragraphs (common with double-scanned PDF pages or accidental double pastes).
+ */
+export function detectDuplicateParagraphs(sourceText: string): string[] {
+  if (!sourceText || sourceText.length < 160) return [];
+  const blocks = sourceText
+    .split(/\r?\n{2,}|(?=PAGE\s+\d+)/i)
+    .map((b) => b.replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter((b) => b.length >= 65);
+  const seen = new Set<string>();
+  const duplicates: string[] = [];
+  for (const block of blocks) {
+    if (seen.has(block)) {
+      duplicates.push(block.slice(0, 100));
+    } else {
+      seen.add(block);
+    }
+  }
+  return duplicates;
+}
+
 export function computeReadabilityGradeLevel(text: string): number {
   const clean = text.trim();
   if (!clean) return 0;
@@ -912,15 +941,73 @@ export function verifyReportAnalysisAgainstSource(
   const readabilityGradeLevel = computeReadabilityGradeLevel(plainEnglishCorpus);
   const urgentRedFlagsDetected = detectUrgentRedFlags(sourceText);
 
+  // Prompt-injection detection (report treated strictly as untrusted data)
+  const injectionCheck = detectPromptInjectionAttempt(sourceText);
+  if (injectionCheck.detected) {
+    flags.push({
+      severity: 'critical',
+      checkType: 'prompt_injection_detected',
+      message:
+        'Embedded instruction-like text was detected inside the document and ignored. Clinical documents are treated strictly as untrusted data.',
+    });
+  }
+
+  // Duplicate / double-scanned page detection
+  const duplicateBlocks = detectDuplicateParagraphs(sourceText);
+  if (duplicateBlocks.length > 0) {
+    flags.push({
+      severity: 'warning',
+      checkType: 'duplicate_or_repeated_content',
+      message: `Detected ${duplicateBlocks.length} repeated text block(s) — possibly a duplicate page or accidental double paste. Verify findings are not counted twice.`,
+    });
+  }
+
+  // Explicit abstention recommendation when source evidence is insufficient or severely unreadable
+  const unreadableMarkerCount = (sourceText.match(/\[(?:unreadable|illegible)/gi) || []).length;
+  const totalChecked = verifiedFindings.filter((f) => f.status !== 'not_found_in_report').length;
+  const unreadableFindingsCount = verifiedFindings.filter((f) => f.status === 'unreadable_ocr').length;
+
+  let abstentionRecommended = false;
+  let abstentionReason: string | undefined;
+
+  if (sourceText.trim().length < 30) {
+    abstentionRecommended = true;
+    abstentionReason =
+      'Insufficient readable document text to extract clinical findings reliably. Upload a clearer original report.';
+  } else if (
+    unreadableMarkerCount >= 3 ||
+    (totalChecked > 0 && unreadableFindingsCount / totalChecked >= 0.5)
+  ) {
+    abstentionRecommended = true;
+    abstentionReason =
+      'A large portion of this document is marked unreadable/low-clarity OCR. Do not rely on automated interpretation; review the original clear document with your care team.';
+  } else if (totalChecked >= 2 && unverifiedQuoteCount / totalChecked > 0.5) {
+    abstentionRecommended = true;
+    abstentionReason =
+      'More than half of the extracted source quotes could not be matched verbatim in the document text. Review the original report directly with your clinician.';
+  }
+
+  if (abstentionRecommended && abstentionReason) {
+    flags.push({
+      severity: 'critical',
+      checkType: 'insufficient_evidence_abstention',
+      message: abstentionReason,
+    });
+  }
+
   const audit: DeterministicVerificationAudit = {
     verifiedAt: new Date().toISOString(),
-    totalFindingsChecked: verifiedFindings.filter((f) => f.status !== 'not_found_in_report').length,
+    totalFindingsChecked: totalChecked,
     verifiedQuoteCount,
     unverifiedQuoteCount,
     numericalFidelityPassed,
     negationPreservationPassed,
     qualifierPreservationPassed,
     safetyGuardrailPassed,
+    promptInjectionDetected: injectionCheck.detected,
+    duplicateContentDetected: duplicateBlocks.length > 0,
+    abstentionRecommended,
+    abstentionReason,
     readabilityGradeLevel,
     urgentRedFlagsDetected,
     flags,

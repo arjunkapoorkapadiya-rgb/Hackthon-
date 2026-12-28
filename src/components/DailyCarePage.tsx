@@ -25,18 +25,53 @@ import {
   PRESET_PATIENT_PROFILES,
 } from '../data/patientCareSuiteData.ts';
 
-interface LiveClinicalTrialItem {
-  nctId: string;
-  title: string;
-  status: string;
-  phase: string;
-  interventions: string;
-  briefSummary: string;
-  locations: string;
-  url: string;
-}
+import {
+  Snowflake,
+  ClipboardPlus,
+  Copy,
+  Trash2,
+  Clock,
+  HeartHandshake,
+  Mail,
+  Loader2,
+} from 'lucide-react';
+import {
+  WINTERCARE_GUIDANCE_ITEMS,
+  WINTER_SYMPTOM_TYPES,
+  WinterSymptomSeverity,
+  WinterSymptomLogEntry,
+  CareTeamInstructionNote,
+  WINTERCARE_STORAGE_KEY_LOGS,
+  WINTERCARE_STORAGE_KEY_INSTRUCTIONS,
+  buildShareableWinterCareSummary,
+} from '../data/winterCareData.ts';
+import {
+  ALLOWED_TRIAL_STATUSES,
+  ALLOWED_TRIAL_PHASES,
+  LiveClinicalTrialItem,
+} from '../lib/clinicalTrials.ts';
+import {
+  RED_FLAG_TRIAGE_ITEMS,
+  evaluateSelectedRedFlags,
+} from '../data/redFlagTriageData.ts';
+import {
+  SUPPORT_RESOURCES,
+  SUPPORT_CATEGORY_LABELS,
+  SupportResourceCategory,
+} from '../data/supportResourcesData.ts';
+import { buildCaregiverHandoffMessage } from '../lib/caregiverSummary.ts';
+import type { DrugReferenceResponse } from '../lib/openFda.ts';
+import OncologyTimelinePanel from './OncologyTimelinePanel.tsx';
 
-type DailyCareSubTab = 'profile' | 'safety' | 'cycle' | 'symptoms' | 'trials';
+type DailyCareSubTab =
+  | 'profile'
+  | 'safety'
+  | 'cycle'
+  | 'symptoms'
+  | 'wintercare'
+  | 'timeline'
+  | 'support'
+  | 'trials';
 
 interface DailyCarePageProps {
   patientProfile: PatientProfileData;
@@ -88,14 +123,149 @@ export default function DailyCarePage({
     ONCOLOGY_NUTRITION_REMEDIES[0].id
   );
 
-  // Live ClinicalTrials.gov state
+  // Live ClinicalTrials.gov v2 state
   const [trialQuery, setTrialQuery] = useState<string>(
-    `${patientProfile.keyBiomarkerOrGene.split('(')[0].trim()} ${patientProfile.cancerType.split('(')[0].trim()}`.trim()
+    patientProfile.cancerType.split('(')[0].trim()
+  );
+  const [trialBiomarker, setTrialBiomarker] = useState<string>(
+    patientProfile.keyBiomarkerOrGene.split('(')[0].trim()
   );
   const [trialLocation, setTrialLocation] = useState<string>(patientProfile.cityOrLocation || '');
+  const [trialStatus, setTrialStatus] = useState<string>('RECRUITING');
+  const [trialPhase, setTrialPhase] = useState<string>('ALL');
   const [liveTrials, setLiveTrials] = useState<LiveClinicalTrialItem[]>([]);
+  const [trialTotalCount, setTrialTotalCount] = useState<number | null>(null);
+  const [trialNextPageToken, setTrialNextPageToken] = useState<string | null>(null);
+  const [trialDisclaimer, setTrialDisclaimer] = useState<string | null>(null);
+  const [trialCached, setTrialCached] = useState<boolean>(false);
   const [isSearchingTrials, setIsSearchingTrials] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
+
+  // CURA WinterCare state (opt-in local persistence, default OFF for privacy)
+  const [winterOptInSave, setWinterOptInSave] = useState<boolean>(false);
+  const [winterLogs, setWinterLogs] = useState<WinterSymptomLogEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem(WINTERCARE_STORAGE_KEY_LOGS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+  const [careTeamNotes, setCareTeamNotes] = useState<CareTeamInstructionNote[]>(() => {
+    try {
+      const raw = localStorage.getItem(WINTERCARE_STORAGE_KEY_INSTRUCTIONS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+  const [winterSymptomType, setWinterSymptomType] = useState<string>(WINTER_SYMPTOM_TYPES[0]);
+  const [winterSeverity, setWinterSeverity] = useState<WinterSymptomSeverity>('mild');
+  const [winterRecordedAt, setWinterRecordedAt] = useState<string>(() =>
+    new Date().toISOString().slice(0, 16)
+  );
+  const [winterDuration, setWinterDuration] = useState<string>('');
+  const [winterCycleDay, setWinterCycleDay] = useState<string>('');
+  const [winterColdExposure, setWinterColdExposure] = useState<string>('');
+  const [winterNotes, setWinterNotes] = useState<string>('');
+  const [careTeamClinician, setCareTeamClinician] = useState<string>('Oncology Team');
+  const [careTeamInstructionInput, setCareTeamInstructionInput] = useState<string>('');
+  const [winterCopiedToast, setWinterCopiedToast] = useState<boolean>(false);
+
+  // OpenFDA / RxNorm live label reference state (#3)
+  const [fdaRef, setFdaRef] = useState<DrugReferenceResponse | null>(null);
+  const [isLoadingFda, setIsLoadingFda] = useState(false);
+  const [fdaError, setFdaError] = useState<string | null>(null);
+
+  // Red-Flag deterministic triage checklist state (#7)
+  const [selectedRedFlagIds, setSelectedRedFlagIds] = useState<string[]>([]);
+  const redFlagEval = evaluateSelectedRedFlags(selectedRedFlagIds);
+
+  // Caregiver Handoff (#6) & Financial/Winter Support Navigator (#10) state
+  const [nextApptDate, setNextApptDate] = useState('');
+  const [caregiverNote, setCaregiverNote] = useState('');
+  const [includeDxInHandoff, setIncludeDxInHandoff] = useState(false);
+  const [handoffCopied, setHandoffCopied] = useState(false);
+  const [supportCategory, setSupportCategory] = useState<SupportResourceCategory | 'all'>('all');
+
+  const handleLookupOpenFda = async () => {
+    setIsLoadingFda(true);
+    setFdaError(null);
+    setFdaRef(null);
+    try {
+      const resp = await fetch('/api/drug-reference', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ drugName: selectedDrug, coMedName: selectedCoMed }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data?.error || 'Could not reach OpenFDA / RxNorm right now.');
+      }
+      setFdaRef(data as DrugReferenceResponse);
+    } catch (err) {
+      setFdaError(err instanceof Error ? err.message : 'Official drug label lookup failed.');
+    } finally {
+      setIsLoadingFda(false);
+    }
+  };
+
+  const toggleRedFlagId = (id: string) => {
+    setSelectedRedFlagIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const savedTimelineReports = (() => {
+    try {
+      const raw = localStorage.getItem('cura_evidence_report_history_v2');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item) => item && typeof item.id === 'string' && typeof item.savedAt === 'string')
+        .map((item) => ({
+          id: String(item.id),
+          savedAt: String(item.savedAt),
+          title: String(item.title || 'Saved Report'),
+          documentCategory: String(item.documentCategory || 'Oncology Report'),
+        }));
+    } catch {
+      return [];
+    }
+  })();
+
+  const caregiverMessage = buildCaregiverHandoffMessage({
+    profile: patientProfile,
+    nextAppointmentDate: nextApptDate,
+    recentUpdateNote: caregiverNote,
+    winterLogs,
+    careTeamNotes,
+    includeDiagnosisDetails: includeDxInHandoff,
+  });
+
+  const handleCopyCaregiverMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(caregiverMessage);
+      setHandoffCopied(true);
+      window.setTimeout(() => setHandoffCopied(false), 2000);
+    } catch {
+      setHandoffCopied(false);
+    }
+  };
+
+  const filteredSupportResources =
+    supportCategory === 'all'
+      ? SUPPORT_RESOURCES
+      : SUPPORT_RESOURCES.filter((r) => r.category === supportCategory);
 
   // Sync local states when patientProfile changes externally
   useEffect(() => {
@@ -170,9 +340,8 @@ export default function DailyCarePage({
     }
   };
 
-  const handleSearchLiveTrials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!trialQuery.trim()) return;
+  const executeTrialSearch = async (pageToken?: string) => {
+    if (!trialQuery.trim() && !trialBiomarker.trim()) return;
     setIsSearchingTrials(true);
     setTrialError(null);
     try {
@@ -181,18 +350,113 @@ export default function DailyCarePage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conditionOrBiomarker: trialQuery.trim(),
+          biomarker: trialBiomarker.trim(),
           location: trialLocation.trim(),
+          status: trialStatus,
+          phase: trialPhase === 'ALL' ? '' : trialPhase,
+          pageSize: 6,
+          pageToken: pageToken || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Could not reach ClinicalTrials.gov.');
-      setLiveTrials(Array.isArray(data.trials) ? data.trials : []);
+      const incoming = Array.isArray(data.trials) ? data.trials : [];
+      setLiveTrials((prev) => (pageToken ? [...prev, ...incoming] : incoming));
+      setTrialTotalCount(typeof data.totalCount === 'number' ? data.totalCount : incoming.length);
+      setTrialNextPageToken(typeof data.nextPageToken === 'string' ? data.nextPageToken : null);
+      setTrialDisclaimer(typeof data.eligibilityDisclaimer === 'string' ? data.eligibilityDisclaimer : null);
+      setTrialCached(Boolean(data.cached));
     } catch (err: unknown) {
       setTrialError(
         err instanceof Error ? err.message : 'Unable to query ClinicalTrials.gov right now.'
       );
     } finally {
       setIsSearchingTrials(false);
+    }
+  };
+
+  const handleSearchLiveTrials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeTrialSearch(undefined);
+  };
+
+  const handleAddWinterLog = (e: React.FormEvent) => {
+    e.preventDefault();
+    const entry: WinterSymptomLogEntry = {
+      id: `wc-${Date.now()}`,
+      recordedAt: winterRecordedAt || new Date().toISOString().slice(0, 16),
+      symptomType: winterSymptomType,
+      severity: winterSeverity,
+      duration: winterDuration.trim(),
+      cycleDay: winterCycleDay.trim(),
+      possibleColdExposure: winterColdExposure.trim(),
+      notes: winterNotes.trim(),
+      entryOrigin: 'patient_reported_observation',
+    };
+    setWinterLogs((prev) => {
+      const next = [entry, ...prev].slice(0, 50);
+      if (winterOptInSave) {
+        try {
+          localStorage.setItem(WINTERCARE_STORAGE_KEY_LOGS, JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return next;
+    });
+    setWinterDuration('');
+    setWinterColdExposure('');
+    setWinterNotes('');
+  };
+
+  const handleAddCareTeamNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!careTeamInstructionInput.trim()) return;
+    const note: CareTeamInstructionNote = {
+      id: `cti-${Date.now()}`,
+      addedAt: new Date().toISOString(),
+      clinicianOrTeam: careTeamClinician.trim() || 'Oncology Team',
+      instructionText: careTeamInstructionInput.trim(),
+      entryOrigin: 'patient_entered_care_team_instruction',
+    };
+    setCareTeamNotes((prev) => {
+      const next = [note, ...prev].slice(0, 20);
+      if (winterOptInSave) {
+        try {
+          localStorage.setItem(WINTERCARE_STORAGE_KEY_INSTRUCTIONS, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+    setCareTeamInstructionInput('');
+  };
+
+  const handleClearWinterData = () => {
+    setWinterLogs([]);
+    setCareTeamNotes([]);
+    try {
+      localStorage.removeItem(WINTERCARE_STORAGE_KEY_LOGS);
+      localStorage.removeItem(WINTERCARE_STORAGE_KEY_INSTRUCTIONS);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyWinterSummary = async () => {
+    const summary = buildShareableWinterCareSummary({
+      logs: winterLogs,
+      careTeamInstructions: careTeamNotes,
+      cancerType: patientProfile.cancerType,
+      currentMedication: patientProfile.currentPrimaryMedication,
+    });
+    try {
+      await navigator.clipboard.writeText(summary);
+      setWinterCopiedToast(true);
+      window.setTimeout(() => setWinterCopiedToast(false), 2400);
+    } catch {
+      // clipboard unavailable
     }
   };
 
@@ -244,6 +508,9 @@ export default function DailyCarePage({
             { id: 'safety', label: 'Drug & Food Safety', icon: ShieldCheck },
             { id: 'cycle', label: '21-Day Cycle Planner', icon: Calendar },
             { id: 'symptoms', label: 'Symptoms & Kitchen Remedies', icon: Utensils },
+            { id: 'wintercare', label: 'WinterCare', icon: Snowflake },
+            { id: 'timeline', label: 'Timeline', icon: Clock },
+            { id: 'support', label: 'Caregiver & Aid', icon: HeartHandshake },
             { id: 'trials', label: 'Live ClinicalTrials.gov', icon: Search },
           ] as const
         ).map((tab) => {
@@ -466,8 +733,9 @@ export default function DailyCarePage({
               Medication, Supplement &amp; PGx Reference Checker
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Check known CYP450, food, or pharmacogenomic interactions to bring to your oncology
-              pharmacist. Never stop or change prescribed medicines without clinician review.
+              Educational reference lookup for CYP450, food, or pharmacogenomic pathways to review
+              with your oncology pharmacist. <strong>Not a verified drug-interaction database</strong> — never
+              start, stop, or adjust medicines without clinician review.
             </p>
 
             <div className="space-y-1.5">
@@ -532,16 +800,20 @@ export default function DailyCarePage({
               </span>
               <span
                 className={`text-xs font-mono-data font-bold ${
-                  interactionResult.safetyTier.includes('SAFE')
+                  interactionResult.safetyTier.includes('SAFE') ||
+                  interactionResult.safetyTier.includes('NO MAJOR')
                     ? 'text-[#0F5132]'
-                    : interactionResult.safetyTier.includes('ADJUSTMENT')
+                    : interactionResult.safetyTier.includes('ADJUSTMENT') ||
+                      interactionResult.safetyTier.includes('POTENTIAL')
                     ? 'text-amber-700'
                     : 'text-rose-700'
                 }`}
               >
-                {interactionResult.safetyTier.includes('SAFE')
+                {interactionResult.safetyTier.includes('SAFE') ||
+                interactionResult.safetyTier.includes('NO MAJOR')
                   ? '● '
-                  : interactionResult.safetyTier.includes('ADJUSTMENT')
+                  : interactionResult.safetyTier.includes('ADJUSTMENT') ||
+                    interactionResult.safetyTier.includes('POTENTIAL')
                   ? '▲ '
                   : '✕ '}
                 {interactionResult.safetyTier}
@@ -576,6 +848,115 @@ export default function DailyCarePage({
                 Lower-Interaction Alternatives to Ask About
               </p>
               <p className="text-slate-800 leading-relaxed">{interactionResult.safeAlternative}</p>
+            </div>
+
+            {/* Official OpenFDA Drug Label & NLM RxNorm Lookup (#3) */}
+            <div className="rounded-xl border border-[#111318]/20 bg-[#FAF9F6] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F5132]">
+                    Official Government Label Source
+                  </p>
+                  <p className="text-xs text-slate-700">
+                    Pull live FDA structured product label excerpts &amp; NLM RxNorm code for{' '}
+                    <strong>{selectedDrug.split('(')[0].trim()}</strong>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLookupOpenFda}
+                  disabled={isLoadingFda}
+                  className="px-3.5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {isLoadingFda ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isLoadingFda ? 'Checking FDA…' : 'Verify via OpenFDA / RxNorm'}</span>
+                </button>
+              </div>
+
+              {fdaError && (
+                <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  {fdaError}
+                </p>
+              )}
+
+              {fdaRef && (
+                <div className="space-y-3 text-xs pt-2 border-t border-slate-200">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                    <span>
+                      Query: <strong className="text-slate-900">{fdaRef.queryDrug}</strong>
+                    </span>
+                    {fdaRef.rxCui && (
+                      <span className="font-mono-data text-[#0F5132] font-bold">
+                        RxCUI: {fdaRef.rxCui}
+                      </span>
+                    )}
+                    {fdaRef.cached && <span className="uppercase font-mono-data">Cached</span>}
+                  </div>
+
+                  {fdaRef.labels.length === 0 ? (
+                    <p className="text-slate-600">
+                      No matching FDA structured label was returned for that exact name. Confirm spelling or consult your oncology pharmacist directly.
+                    </p>
+                  ) : (
+                    fdaRef.labels.map((label, idx) => (
+                      <div
+                        key={`${label.setId || label.brandName}-${idx}`}
+                        className="rounded-lg bg-white border border-slate-200 p-3.5 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-bold text-slate-950">
+                              {label.brandName} ({label.genericName})
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {label.manufacturer} · Effective: {label.effectiveTime}
+                            </p>
+                          </div>
+                          <a
+                            href={label.fdaLabelUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] underline underline-offset-2"
+                          >
+                            Full Label
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+
+                        {label.coMedMentionFound !== null && (
+                          <div
+                            className={`rounded-md px-2.5 py-1.5 text-[11px] border ${
+                              label.coMedMentionFound
+                                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {label.coMedMentionFound
+                              ? `Label mentions “${fdaRef.queryCoMed}”: ${label.coMedMatchContext}`
+                              : `No literal mention of “${fdaRef.queryCoMed}” in retrieved label snippet — does NOT guarantee safety; confirm with a pharmacist.`}
+                          </div>
+                        )}
+
+                        {label.boxedWarningSnippet && (
+                          <p className="text-[11px] text-rose-900 bg-rose-50 border border-rose-200 rounded p-2">
+                            <strong>Boxed Warning Excerpt:</strong> {label.boxedWarningSnippet}
+                          </p>
+                        )}
+                        {label.drugInteractionsSnippet && (
+                          <p className="text-[11px] text-slate-700 leading-relaxed">
+                            <strong>FDA Interactions Excerpt:</strong> {label.drugInteractionsSnippet}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+                  <p className="text-[11px] text-slate-500">{fdaRef.disclaimer}</p>
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -673,6 +1054,96 @@ export default function DailyCarePage({
       {/* TAB 4: SYMPTOM TRIAGE & NUTRITION */}
       {subTab === 'symptoms' && (
         <section className="space-y-6">
+          {/* Deterministic Red-Flag Symptom Triage Card (#7) */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F5132]">
+                  Rule-Based Public Safety Checklist (No AI Guessing)
+                </p>
+                <h2 className="text-base font-display font-bold text-slate-950">
+                  Red-Flag Symptom Triage: Call Clinic vs. Go to ER
+                </h2>
+              </div>
+              {selectedRedFlagIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedRedFlagIds([])}
+                  className="text-xs font-semibold text-slate-600 hover:text-slate-950 underline cursor-pointer"
+                >
+                  Clear checks
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`rounded-xl border p-3.5 text-xs ${
+                redFlagEval.highestTier === 'emergency_er'
+                  ? 'bg-rose-50 border-rose-300 text-rose-950'
+                  : redFlagEval.highestTier === 'call_oncology_same_day'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : redFlagEval.highestTier === 'monitor_and_log'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                  : 'bg-[#FAF9F6] border-slate-200 text-slate-700'
+              }`}
+              role="status"
+            >
+              <p className="font-bold text-sm">{redFlagEval.headline}</p>
+              <p className="mt-0.5 leading-relaxed">{redFlagEval.guidance}</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {RED_FLAG_TRIAGE_ITEMS.map((item) => {
+                const checked = selectedRedFlagIds.includes(item.id);
+                const tierBadge =
+                  item.tier === 'emergency_er'
+                    ? 'bg-rose-100 text-rose-900'
+                    : item.tier === 'call_oncology_same_day'
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-slate-100 text-slate-700';
+                const tierLabel =
+                  item.tier === 'emergency_er'
+                    ? 'ER / Emergency'
+                    : item.tier === 'call_oncology_same_day'
+                    ? 'Call Team Today'
+                    : 'Monitor & Log';
+                return (
+                  <label
+                    key={item.id}
+                    className={`rounded-xl border p-3 text-xs cursor-pointer flex items-start gap-2.5 transition-colors ${
+                      checked
+                        ? 'border-[#0F5132] bg-[#FAF9F6]'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleRedFlagId(item.id)}
+                      className="mt-0.5 accent-[#0F5132] cursor-pointer"
+                    />
+                    <div className="space-y-1 flex-1">
+                      <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${tierBadge}`}>
+                        {tierLabel}
+                      </span>
+                      <p className="font-semibold text-slate-950">{item.symptom}</p>
+                      <p className="text-[11px] text-slate-600">{item.actionStep}</p>
+                      <a
+                        href={item.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0F766E] underline"
+                      >
+                        {item.sourceLabel}
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
               <h2 className="text-base font-display font-bold text-slate-950">
@@ -824,7 +1295,319 @@ export default function DailyCarePage({
         </section>
       )}
 
-      {/* TAB 5: LIVE CLINICALTRIALS.GOV SEARCH */}
+      {/* TAB 5: CURA WINTERCARE — TREATMENT-AWARE WINTER ONCOLOGY SAFETY & SYMPTOM LOG */}
+      {subTab === 'wintercare' && (
+        <section className="space-y-6">
+          <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-4 text-xs text-amber-950 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <p>
+              <strong>Educational Support Only:</strong> WinterCare provides general safety education from
+              public oncology authorities alongside your own notes. It never diagnoses nerve damage,
+              alters medication doses, or replaces contacting your oncology triage line.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {WINTERCARE_GUIDANCE_ITEMS.map((item) => (
+              <article
+                key={item.id}
+                className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono-data font-bold uppercase tracking-wider text-[#0F5132]">
+                      Official Public Guidance
+                    </span>
+                    <h2 className="text-base font-display font-bold text-slate-950 leading-snug">
+                      {item.title}
+                    </h2>
+                    <p className="text-[11px] text-slate-500">{item.treatmentContext}</p>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                    {item.keyPoints.map((pt, idx) => (
+                      <li key={idx}>• {pt}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+                    <strong>Limit:</strong> {item.whatThisDoesNotDo}
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200/80 text-[11px] space-y-1">
+                  <p className="font-semibold text-slate-800">{item.source.organization}</p>
+                  <p className="text-slate-500">
+                    {item.source.publicationDate} · Checked {item.source.lastReviewedDate}
+                  </p>
+                  <a
+                    href={item.source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#0F5132] hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Read Official Source</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Structured Winter Symptom Logger */}
+            <form
+              onSubmit={handleAddWinterLog}
+              className="lg:col-span-7 rounded-2xl bg-white border border-slate-200 p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-display font-bold text-slate-950">
+                    Structured Winter Symptom Log
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Record observations to share with your care team (does not assert medical causation).
+                  </p>
+                </div>
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={winterOptInSave}
+                    onChange={(e) => setWinterOptInSave(e.target.checked)}
+                    className="accent-[#0F5132] cursor-pointer"
+                  />
+                  <span>Save in browser</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="wc-type" className="block font-semibold text-slate-700">
+                    Symptom Observation
+                  </label>
+                  <select
+                    id="wc-type"
+                    value={winterSymptomType}
+                    onChange={(e) => setWinterSymptomType(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  >
+                    {WINTER_SYMPTOM_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="wc-sev" className="block font-semibold text-slate-700">
+                    Severity
+                  </label>
+                  <select
+                    id="wc-sev"
+                    value={winterSeverity}
+                    onChange={(e) => setWinterSeverity(e.target.value as WinterSymptomSeverity)}
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  >
+                    <option value="mild">Mild</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="severe">Severe (contact care team)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="wc-time" className="block font-semibold text-slate-700">
+                    Date &amp; Time
+                  </label>
+                  <input
+                    id="wc-time"
+                    type="datetime-local"
+                    value={winterRecordedAt}
+                    onChange={(e) => setWinterRecordedAt(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="wc-dur" className="block font-semibold text-slate-700">
+                    Duration
+                  </label>
+                  <input
+                    id="wc-dur"
+                    type="text"
+                    value={winterDuration}
+                    onChange={(e) => setWinterDuration(e.target.value)}
+                    placeholder="e.g., 20 minutes"
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="wc-cycle" className="block font-semibold text-slate-700">
+                    Cycle Day
+                  </label>
+                  <input
+                    id="wc-cycle"
+                    type="text"
+                    value={winterCycleDay}
+                    onChange={(e) => setWinterCycleDay(e.target.value)}
+                    placeholder="e.g., Day 2 post-infusion"
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="wc-exp" className="block font-semibold text-slate-700">
+                    Possible Cold Exposure (Optional)
+                  </label>
+                  <input
+                    id="wc-exp"
+                    type="text"
+                    value={winterColdExposure}
+                    onChange={(e) => setWinterColdExposure(e.target.value)}
+                    placeholder="e.g., Touched refrigerator handle, cold outdoor breeze"
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="wc-notes" className="block font-semibold text-slate-700">
+                    Additional Notes
+                  </label>
+                  <textarea
+                    id="wc-notes"
+                    rows={2}
+                    value={winterNotes}
+                    onChange={(e) => setWinterNotes(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] p-2.5 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyWinterSummary}
+                    className="px-3 py-2 rounded-lg border border-slate-300 bg-[#FAF9F6] hover:bg-slate-100 text-xs font-bold text-slate-800 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{winterCopiedToast ? 'Summary Copied' : 'Copy Summary for Team'}</span>
+                  </button>
+                  {(winterLogs.length > 0 || careTeamNotes.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={handleClearWinterData}
+                      className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ClipboardPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Log Observation</span>
+                </button>
+              </div>
+
+              {winterLogs.length > 0 && (
+                <div className="space-y-2 pt-3 border-t border-slate-200 max-h-56 overflow-y-auto">
+                  {winterLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-3 rounded-xl bg-[#FAF9F6] border border-slate-200 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">{log.symptomType}</span>
+                        <span
+                          className={`text-[10px] font-mono-data font-bold uppercase ${
+                            log.severity === 'severe'
+                              ? 'text-rose-700'
+                              : log.severity === 'moderate'
+                              ? 'text-amber-700'
+                              : 'text-[#0F5132]'
+                          }`}
+                        >
+                          {log.severity}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {log.recordedAt.replace('T', ' ').slice(0, 16)}
+                        {log.duration ? ` · ${log.duration}` : ''}
+                        {log.cycleDay ? ` · ${log.cycleDay}` : ''}
+                      </p>
+                      {log.possibleColdExposure && (
+                        <p className="text-[11px] text-slate-700">
+                          <strong>Possible exposure:</strong> {log.possibleColdExposure}
+                        </p>
+                      )}
+                      {log.notes && <p className="text-[11px] text-slate-600">{log.notes}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </form>
+
+            {/* Distinctly Labeled Patient-Entered Care-Team Instructions */}
+            <div className="lg:col-span-5 rounded-2xl bg-white border border-slate-200 p-6 space-y-4">
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono-data font-bold uppercase tracking-wider text-[#0F766E]">
+                  Patient-Entered (Separate From AI &amp; Guidelines)
+                </span>
+                <h2 className="text-base font-display font-bold text-slate-950">
+                  My Care-Team Instructions
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Keep exact instructions given by your own oncologist or chemotherapy nurse separate
+                  from general educational reading.
+                </p>
+              </div>
+
+              <form onSubmit={handleAddCareTeamNote} className="space-y-3 text-xs">
+                <input
+                  type="text"
+                  value={careTeamClinician}
+                  onChange={(e) => setCareTeamClinician(e.target.value)}
+                  placeholder="Clinician / clinic name"
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                />
+                <textarea
+                  rows={3}
+                  value={careTeamInstructionInput}
+                  onChange={(e) => setCareTeamInstructionInput(e.target.value)}
+                  placeholder="Enter exact instruction from your care team..."
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] p-2.5 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="w-full px-4 py-2 rounded-lg border border-[#0F5132] text-[#0F5132] hover:bg-emerald-50 text-xs font-bold cursor-pointer"
+                >
+                  Add Care-Team Note
+                </button>
+              </form>
+
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                {careTeamNotes.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    No care-team instructions added yet.
+                  </p>
+                ) : (
+                  careTeamNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 text-xs space-y-1"
+                    >
+                      <p className="font-bold text-[#0F5132]">{note.clinicianOrTeam}</p>
+                      <p className="text-slate-800">{note.instructionText}</p>
+                      <p className="text-[10px] text-slate-500">
+                        Patient-entered · {note.addedAt.slice(0, 10)}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 6: LIVE CLINICALTRIALS.GOV SEARCH */}
       {subTab === 'trials' && (
         <section className="space-y-6">
           <form
@@ -833,50 +1616,102 @@ export default function DailyCarePage({
           >
             <div className="space-y-1">
               <h2 className="text-base font-display font-bold text-slate-950">
-                Search Recruiting Studies on ClinicalTrials.gov (Live API v2)
+                Search Studies on ClinicalTrials.gov (Live API v2)
               </h2>
               <p className="text-xs text-slate-600">
-                Pre-filled from your Patient Profile. Queries actively recruiting trials directly
-                from the official U.S. National Library of Medicine registry.
+                Queries the official U.S. National Library of Medicine registry directly. Matches
+                are potentially relevant studies only — never confirmed eligibility.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-6 space-y-1">
+              <div className="md:col-span-4 space-y-1">
                 <label htmlFor="trial-query" className="block text-xs font-semibold text-slate-700">
-                  Condition or Biomarker
+                  Condition
                 </label>
                 <input
                   id="trial-query"
                   type="text"
                   value={trialQuery}
                   onChange={(e) => setTrialQuery(e.target.value)}
-                  placeholder="e.g., EGFR lung adenocarcinoma, BRCA2 pancreatic, HER2-low breast"
+                  placeholder="e.g., non-small cell lung cancer"
                   className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
                 />
               </div>
-              <div className="md:col-span-4 space-y-1">
+              <div className="md:col-span-2 space-y-1">
+                <label htmlFor="trial-biomarker" className="block text-xs font-semibold text-slate-700">
+                  Biomarker
+                </label>
+                <input
+                  id="trial-biomarker"
+                  type="text"
+                  value={trialBiomarker}
+                  onChange={(e) => setTrialBiomarker(e.target.value)}
+                  placeholder="e.g., EGFR, BRCA2"
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs font-mono-data text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                />
+              </div>
+              <div className="md:col-span-2 space-y-1">
+                <label htmlFor="trial-status" className="block text-xs font-semibold text-slate-700">
+                  Status
+                </label>
+                <select
+                  id="trial-status"
+                  value={trialStatus}
+                  onChange={(e) => setTrialStatus(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-2.5 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                >
+                  {ALLOWED_TRIAL_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="md:col-span-2 space-y-1">
+                <label htmlFor="trial-phase" className="block text-xs font-semibold text-slate-700">
+                  Phase
+                </label>
+                <select
+                  id="trial-phase"
+                  value={trialPhase}
+                  onChange={(e) => setTrialPhase(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-2.5 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                >
+                  <option value="ALL">All Phases</option>
+                  {ALLOWED_TRIAL_PHASES.map((p) => (
+                    <option key={p} value={p}>
+                      {p.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="md:col-span-2 space-y-1">
                 <label htmlFor="trial-loc" className="block text-xs font-semibold text-slate-700">
-                  City / Country (Optional)
+                  City / Country
                 </label>
                 <input
                   id="trial-loc"
                   type="text"
                   value={trialLocation}
                   onChange={(e) => setTrialLocation(e.target.value)}
-                  placeholder="e.g., Boston, Houston, London"
-                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
+                  placeholder="Optional"
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#0F5132] focus:outline-none"
                 />
               </div>
-              <div className="md:col-span-2 flex items-end">
-                <button
-                  type="submit"
-                  disabled={isSearchingTrials}
-                  className="w-full px-4 py-2 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                >
-                  {isSearchingTrials ? 'Searching…' : 'Search Live'}
-                </button>
-              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-500">
+                {trialDisclaimer || 'Live results include official NCT IDs, eligibility excerpts, and last-updated dates.'}
+              </p>
+              <button
+                type="submit"
+                disabled={isSearchingTrials}
+                className="px-5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                {isSearchingTrials ? 'Searching…' : 'Search Live'}
+              </button>
             </div>
 
             {trialError && (
@@ -888,9 +1723,16 @@ export default function DailyCarePage({
 
           {liveTrials.length > 0 && (
             <div className="space-y-3">
-              <h3 className="text-sm font-display font-bold text-slate-950">
-                Live Recruiting Results ({liveTrials.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-display font-bold text-slate-950">
+                  Potentially Relevant Studies ({liveTrials.length}
+                  {trialTotalCount !== null ? ` of ${trialTotalCount}` : ''})
+                  {trialCached ? ' · Cached' : ''}
+                </h3>
+                <span className="text-[11px] font-mono-data text-amber-800">
+                  Not confirmed eligibility
+                </span>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {liveTrials.map((trial) => (
                   <article
@@ -907,8 +1749,11 @@ export default function DailyCarePage({
                       {trial.title}
                     </h4>
                     <p className="text-xs text-slate-600 leading-relaxed">{trial.briefSummary}</p>
+                    <p className="text-[11px] text-slate-600 bg-[#FAF9F6] border border-slate-200/80 rounded-lg p-2.5">
+                      <strong>Eligibility Excerpt:</strong> {trial.eligibilityCriteriaSnippet}
+                    </p>
                     <p className="text-[11px] text-slate-500">
-                      <strong>Interventions:</strong> {trial.interventions}
+                      <strong>Interventions:</strong> {trial.interventions} · <strong>Updated:</strong> {trial.lastUpdated}
                     </p>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                       <span className="text-[11px] text-slate-500 truncate">{trial.locations}</span>
@@ -925,6 +1770,18 @@ export default function DailyCarePage({
                   </article>
                 ))}
               </div>
+              {trialNextPageToken && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    disabled={isSearchingTrials}
+                    onClick={() => executeTrialSearch(trialNextPageToken)}
+                    className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:border-[#0F5132] text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {isSearchingTrials ? 'Loading…' : 'Load Next Page'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -956,6 +1813,155 @@ export default function DailyCarePage({
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: VISUAL ONCOLOGY TIMELINE (#8) */}
+      {subTab === 'timeline' && (
+        <section>
+          <OncologyTimelinePanel
+            winterLogs={winterLogs}
+            careTeamNotes={careTeamNotes}
+            savedReports={savedTimelineReports}
+            treatmentContext={`${patientProfile.cancerType} · ${patientProfile.currentPrimaryMedication}`}
+          />
+        </section>
+      )}
+
+      {/* TAB: CAREGIVER HANDOFF (#6) & FINANCIAL / WINTER SUPPORT NAVIGATOR (#10) */}
+      {subTab === 'support' && (
+        <section className="space-y-6">
+          {/* Caregiver Handoff Summary */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F5132]">
+                Caregiver Handoff Summary
+              </p>
+              <h2 className="text-lg font-display font-bold text-slate-950">
+                Share a Calm Update Without Repeating Everything
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <label className="space-y-1 block">
+                <span className="font-semibold text-slate-700">Next appointment date (optional)</span>
+                <input
+                  type="text"
+                  value={nextApptDate}
+                  onChange={(e) => setNextApptDate(e.target.value)}
+                  placeholder="e.g., Jan 12, 2027 at 10:30 AM"
+                  className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-slate-900 focus:border-[#0F5132] focus:bg-white focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center gap-2 pt-5 cursor-pointer text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={includeDxInHandoff}
+                  onChange={(e) => setIncludeDxInHandoff(e.target.checked)}
+                  className="accent-[#0F5132] cursor-pointer"
+                />
+                <span>Include cancer focus &amp; active therapy from local profile</span>
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-semibold text-slate-700">Personal note for family / caregivers</span>
+              <textarea
+                rows={2}
+                value={caregiverNote}
+                onChange={(e) => setCaregiverNote(e.target.value)}
+                placeholder="e.g., Energy was steady today; resting this afternoon and would appreciate help with dinner Friday."
+                className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-2 text-slate-900 focus:border-[#0F5132] focus:bg-white focus:outline-none"
+              />
+            </label>
+
+            <pre className="whitespace-pre-wrap rounded-xl bg-[#FAF9F6] border border-slate-200 p-4 text-xs font-mono-data text-slate-800 max-h-56 overflow-y-auto">
+              {caregiverMessage}
+            </pre>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyCaregiverMessage}
+                className="px-4 py-2 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {handoffCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{handoffCopied ? 'Copied Update' : 'Copy Update'}</span>
+              </button>
+              <a
+                href={`mailto:?subject=${encodeURIComponent('Care Update')}&body=${encodeURIComponent(caregiverMessage)}`}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Open in Email App</span>
+              </a>
+            </div>
+          </div>
+
+          {/* Financial Toxicity & Winter Support Navigator */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E]">
+                  Verified Public Assistance Directory
+                </p>
+                <h2 className="text-lg font-display font-bold text-slate-950">
+                  Financial Toxicity &amp; Winter Support Navigator
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(['all', 'copay_financial', 'transportation', 'winter_utility', 'counseling_navigation', 'education_second_opinion'] as const).map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSupportCategory(cat)}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                        supportCategory === cat
+                          ? 'bg-[#0F5132] border-[#0F5132] text-white'
+                          : 'bg-[#FAF9F6] border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      {SUPPORT_CATEGORY_LABELS[cat]}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredSupportResources.map((res) => (
+                <div
+                  key={res.id}
+                  className="rounded-xl border border-slate-200 bg-[#FAF9F6] p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#0F766E]">
+                      <span>{res.categoryLabel}</span>
+                      <span className="text-slate-500">{res.region}</span>
+                    </div>
+                    <h3 className="text-sm font-display font-bold text-slate-950">{res.name}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{res.summary}</p>
+                    <p className="text-[11px] text-slate-700">
+                      <strong>What to ask for:</strong> {res.whatToAskFor}
+                    </p>
+                  </div>
+                  <a
+                    href={res.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5132] underline underline-offset-2"
+                  >
+                    Visit {res.verifiedDomain}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Funding windows and eligibility vary by program and location. Confirm current availability directly on each organization’s official website or with your clinic’s oncology social worker.
+            </p>
           </div>
         </section>
       )}

@@ -24,8 +24,20 @@ import {
   RefreshCw,
   Globe,
   GitCompareArrows,
+  Mic,
+  MicOff,
+  FileCheck2,
 } from 'lucide-react';
 import ReportComparisonPanel from './ReportComparisonPanel.tsx';
+import LiteratureEvidenceDrawer from './LiteratureEvidenceDrawer.tsx';
+import AppointmentBriefModal from './AppointmentBriefModal.tsx';
+import { scanAndRedactPII, PII_CATEGORY_LABELS, PiiCategory } from '../lib/deidentify.ts';
+import {
+  WINTERCARE_STORAGE_KEY_LOGS,
+  WINTERCARE_STORAGE_KEY_INSTRUCTIONS,
+  WinterSymptomLogEntry,
+  CareTeamInstructionNote,
+} from '../data/winterCareData.ts';
 import {
   EvidenceLinkedReportAnalysis,
   ExtractedFinding,
@@ -43,6 +55,8 @@ import {
 } from '../data/patientCareSuiteData.ts';
 
 const STORAGE_KEY_EVIDENCE_HISTORY = 'cura_evidence_report_history_v2';
+const STORAGE_KEY_HISTORY_OPT_IN = 'cura_evidence_history_opt_in_v1';
+const HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7-day automatic retention limit
 
 export interface SavedEvidenceHistoryItem {
   id: string;
@@ -69,6 +83,8 @@ interface EvidenceReportWorkspaceProps {
   onToggleSpeak: (text: string) => void;
   clearTrigger?: number;
   incomingAnalysis?: EvidenceLinkedReportAnalysis | null;
+  initialAction?: 'brief' | 'visit-prep' | 'deid' | 'pubmed' | 'audio' | null;
+  onConsumeInitialAction?: () => void;
 }
 
 type ResultTab = 'findings' | 'missing' | 'glossary' | 'questions' | 'verification' | 'compare';
@@ -125,6 +141,8 @@ export default function EvidenceReportWorkspace({
   onToggleSpeak,
   clearTrigger = 0,
   incomingAnalysis = null,
+  initialAction = null,
+  onConsumeInitialAction,
 }: EvidenceReportWorkspaceProps) {
   const [inputMode, setInputMode] = useState<'upload' | 'paste'>('upload');
   const [pastedText, setPastedText] = useState('');
@@ -209,13 +227,147 @@ export default function EvidenceReportWorkspace({
   const [translatingFindingId, setTranslatingFindingId] = useState<string | null>(null);
   const [findingTranslationErrors, setFindingTranslationErrors] = useState<Record<string, string>>({});
 
-  // Local browser history
+  // Explicit consent & opt-in local browser history (default OFF — never silently store full reports)
+  const [aiProcessingConsent, setAiProcessingConsent] = useState(false);
+  const [saveHistoryOptIn, setSaveHistoryOptIn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_HISTORY_OPT_IN) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [storageNotice, setStorageNotice] = useState<string | null>(null);
+
+  // On-device de-identification scrubber (#5), Live Visit Prep Mode (#2), PubMed Drawer (#9), Appointment Brief (#1)
+  const [piiScrubNotice, setPiiScrubNotice] = useState<string | null>(null);
+  const [visitPrepMode, setVisitPrepMode] = useState(false);
+  const [doctorNotesByQuestion, setDoctorNotesByQuestion] = useState<Record<string, string>>({});
+  const [dictatingQuestionId, setDictatingQuestionId] = useState<string | null>(null);
+  const [dictationNotice, setDictationNotice] = useState<string | null>(null);
+  const [evidenceDrawerOpen, setEvidenceDrawerOpen] = useState(false);
+  const [evidenceDrawerQuery, setEvidenceDrawerQuery] = useState('');
+  const [briefModalOpen, setBriefModalOpen] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const piiScan = useMemo(() => scanAndRedactPII(pastedText), [pastedText]);
+
+  const handleApplyPiiScrub = () => {
+    if (piiScan.totalMatches === 0) return;
+    setPastedText(piiScan.redactedText);
+    setPiiScrubNotice(
+      `Removed ${piiScan.totalMatches} potential identifier${piiScan.totalMatches === 1 ? '' : 's'} locally in your browser. Please review once before sending.`
+    );
+  };
+
+  const toggleDictateForQuestion = (questionId: string) => {
+    if (dictatingQuestionId === questionId) {
+      recognitionRef.current?.stop();
+      setDictatingQuestionId(null);
+      return;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setDictationNotice('Voice dictation is not supported in this browser — you can type notes directly.');
+      return;
+    }
+    try {
+      recognitionRef.current?.stop();
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.onresult = (ev) => {
+        const last = ev.results[ev.results.length - 1];
+        const transcript = last?.[0]?.transcript?.trim() || '';
+        if (transcript) {
+          setDoctorNotesByQuestion((prev) => ({
+            ...prev,
+            [questionId]: prev[questionId] ? `${prev[questionId]} ${transcript}` : transcript,
+          }));
+        }
+      };
+      rec.onerror = () => {
+        setDictationNotice('Could not access microphone — check browser permissions or type notes.');
+        setDictatingQuestionId(null);
+      };
+      rec.onend = () => {
+        setDictatingQuestionId(null);
+      };
+      recognitionRef.current = rec;
+      setDictationNotice(null);
+      setDictatingQuestionId(questionId);
+      rec.start();
+    } catch {
+      setDictationNotice('Voice dictation could not start. Please type notes directly.');
+      setDictatingQuestionId(null);
+    }
+  };
+
+  const openPubMedDrawer = (topic?: string) => {
+    const clean =
+      topic?.trim() ||
+      activeAnalysis.findings.find((f) => f.status !== 'not_found_in_report')?.fieldName ||
+      activeAnalysis.documentCategory;
+    setEvidenceDrawerQuery(clean);
+    setEvidenceDrawerOpen(true);
+  };
+
+  useEffect(() => {
+    if (!initialAction) return;
+    if (initialAction === 'brief') {
+      setBriefModalOpen(true);
+    } else if (initialAction === 'visit-prep') {
+      setActiveTab('questions');
+      setVisitPrepMode(true);
+    } else if (initialAction === 'deid') {
+      setInputMode('paste');
+      window.setTimeout(() => {
+        document.getElementById('paste-report-textarea')?.focus();
+      }, 120);
+    } else if (initialAction === 'pubmed') {
+      openPubMedDrawer();
+    } else if (initialAction === 'audio') {
+      onToggleSpeak(activeAnalysis.overviewPlainEnglish);
+    }
+    onConsumeInitialAction?.();
+  }, [initialAction]);
+
+  // Local browser history (prunes items older than 7 days automatically)
   const [savedHistory, setSavedHistory] = useState<SavedEvidenceHistoryItem[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_EVIDENCE_HISTORY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          const cutoff = Date.now() - HISTORY_RETENTION_MS;
+          const fresh = parsed.filter(
+            (item: SavedEvidenceHistoryItem) =>
+              item && typeof item.savedAt === 'string' && new Date(item.savedAt).getTime() >= cutoff
+          );
+          if (fresh.length !== parsed.length) {
+            localStorage.setItem(STORAGE_KEY_EVIDENCE_HISTORY, JSON.stringify(fresh));
+          }
+          return fresh;
+        }
       }
     } catch {
       // ignore storage errors
@@ -227,10 +379,13 @@ export default function EvidenceReportWorkspace({
   useEffect(() => {
     if (clearTrigger > 0) {
       setSavedHistory([]);
+      setSaveHistoryOptIn(false);
       try {
         localStorage.removeItem(STORAGE_KEY_EVIDENCE_HISTORY);
+        localStorage.removeItem(STORAGE_KEY_HISTORY_OPT_IN);
+        setStorageNotice(null);
       } catch {
-        // ignore
+        setStorageNotice('Browser storage could not be cleared automatically. Please clear site data in your browser settings.');
       }
     }
   }, [clearTrigger]);
@@ -264,21 +419,46 @@ export default function EvidenceReportWorkspace({
     };
   }, []);
 
+  const toggleSaveHistoryOptIn = (checked: boolean) => {
+    setSaveHistoryOptIn(checked);
+    setStorageNotice(null);
+    try {
+      if (checked) {
+        localStorage.setItem(STORAGE_KEY_HISTORY_OPT_IN, 'true');
+      } else {
+        localStorage.removeItem(STORAGE_KEY_HISTORY_OPT_IN);
+      }
+    } catch {
+      setStorageNotice('Unable to update browser storage preference.');
+    }
+  };
+
   const persistToHistory = (analysis: EvidenceLinkedReportAnalysis) => {
+    if (!saveHistoryOptIn) return;
+    // Minimize stored fields: omit full raw extracted source text from localStorage
+    const minimizedAnalysis: EvidenceLinkedReportAnalysis = {
+      ...analysis,
+      extractedSourceText:
+        '[Raw report text omitted from browser storage for privacy. Re-upload or view during the active session to highlight verbatim passages.]',
+    };
     const newItem: SavedEvidenceHistoryItem = {
       id: `ev-${Date.now()}`,
       savedAt: new Date().toISOString(),
       title: analysis.documentTitle,
       documentCategory: analysis.documentCategory,
       analysisMode: analysis.analysisMode,
-      analysis,
+      analysis: minimizedAnalysis,
     };
     setSavedHistory((prev) => {
-      const updated = [newItem, ...prev].slice(0, 12);
+      const cutoff = Date.now() - HISTORY_RETENTION_MS;
+      const updated = [newItem, ...prev]
+        .filter((item) => new Date(item.savedAt).getTime() >= cutoff)
+        .slice(0, 12);
       try {
         localStorage.setItem(STORAGE_KEY_EVIDENCE_HISTORY, JSON.stringify(updated));
+        setStorageNotice(null);
       } catch {
-        // ignore quota errors
+        setStorageNotice('Browser storage quota reached — this summary could not be saved locally.');
       }
       return updated;
     });
@@ -289,8 +469,9 @@ export default function EvidenceReportWorkspace({
       const updated = prev.filter((item) => item.id !== id);
       try {
         localStorage.setItem(STORAGE_KEY_EVIDENCE_HISTORY, JSON.stringify(updated));
+        setStorageNotice(null);
       } catch {
-        // ignore
+        setStorageNotice('Could not update browser storage while deleting that item.');
       }
       return updated;
     });
@@ -300,8 +481,9 @@ export default function EvidenceReportWorkspace({
     setSavedHistory([]);
     try {
       localStorage.removeItem(STORAGE_KEY_EVIDENCE_HISTORY);
+      setStorageNotice(null);
     } catch {
-      // ignore
+      setStorageNotice('Could not clear saved history from browser storage. Please clear site data in your browser settings.');
     }
   };
 
@@ -387,6 +569,13 @@ export default function EvidenceReportWorkspace({
           }
         : { reportText: payload.reportText }
     );
+
+    if (!aiProcessingConsent) {
+      setUploadError(
+        'Please check the consent box confirming you understand submitted text or files are processed by Google Gemini for educational translation.'
+      );
+      return;
+    }
 
     if (!validation.valid) {
       setUploadError(validation.error || 'Please provide a valid clinical report.');
@@ -634,6 +823,57 @@ export default function EvidenceReportWorkspace({
   };
 
   const handleLaunchDoctorSheet = () => {
+    setBriefModalOpen(true);
+  };
+
+  const loadBriefWinterContext = () => {
+    let winterLogs: WinterSymptomLogEntry[] = [];
+    let careTeamNotes: CareTeamInstructionNote[] = [];
+    try {
+      const rawLogs = localStorage.getItem(WINTERCARE_STORAGE_KEY_LOGS);
+      if (rawLogs) {
+        const parsed = JSON.parse(rawLogs);
+        if (Array.isArray(parsed)) winterLogs = parsed;
+      }
+      const rawNotes = localStorage.getItem(WINTERCARE_STORAGE_KEY_INSTRUCTIONS);
+      if (rawNotes) {
+        const parsed = JSON.parse(rawNotes);
+        if (Array.isArray(parsed)) careTeamNotes = parsed;
+      }
+    } catch {
+      // ignore storage read issues
+    }
+    return { winterLogs, careTeamNotes };
+  };
+
+  const briefPayload = useMemo(() => {
+    if (!briefModalOpen) return null;
+    const { winterLogs, careTeamNotes } = loadBriefWinterContext();
+    const qWithNotes = [
+      ...activeAnalysis.clinicianQuestions
+        .filter((q) => checkedQuestionIds[q.id])
+        .map((q) => ({ question: q.question, doctorAnswer: doctorNotesByQuestion[q.id] || undefined })),
+      ...customQuestions.map((cq, idx) => ({
+        question: cq,
+        doctorAnswer: doctorNotesByQuestion[`custom-${idx}`] || undefined,
+      })),
+    ];
+    return {
+      documentTitle: activeAnalysis.documentTitle,
+      documentCategory: activeAnalysis.documentCategory,
+      overview: activeAnalysis.overviewPlainEnglish,
+      findingsSummary: activeAnalysis.findings
+        .filter((f) => f.status !== 'not_found_in_report')
+        .slice(0, 6)
+        .map((f) => `${f.fieldName} [${STATUS_META[f.status].label}]: ${f.originalExtract}`),
+      missingNotes: activeAnalysis.missingInformation.map((m) => `${m.topic}: ${m.statusNote}`),
+      questionsWithNotes: qWithNotes,
+      winterLogs,
+      careTeamNotes,
+    };
+  }, [briefModalOpen, activeAnalysis, checkedQuestionIds, customQuestions, doctorNotesByQuestion]);
+
+  const handleLegacyDoctorSheet = () => {
     onOpenDoctorSheet({
       documentTitle: activeAnalysis.documentTitle,
       documentCategory: activeAnalysis.documentCategory,
@@ -861,6 +1101,46 @@ export default function EvidenceReportWorkspace({
                 placeholder="Paste report text here..."
                 className="w-full rounded-xl border border-[#DCDAD0] bg-[#FAF9F6] p-3.5 text-xs font-mono-data text-[#111318] placeholder:text-[#6B7280] focus:bg-white focus:border-[#0F5132] focus:outline-none"
               />
+              {/* On-Device De-Identification Scrubber (#5) */}
+              {pastedText.trim().length > 0 && (
+                <div className="rounded-xl border border-[#DCDAD0] bg-[#FAF9F6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="space-y-0.5">
+                    {piiScan.totalMatches > 0 ? (
+                      <>
+                        <p className="font-semibold text-amber-900">
+                          On-device privacy check detected {piiScan.totalMatches} possible identifier
+                          {piiScan.totalMatches === 1 ? '' : 's'}
+                        </p>
+                        <p className="text-[11px] text-[#4B5563]">
+                          {(Object.entries(piiScan.countsByCategory) as [PiiCategory, number][])
+                            .filter(([, count]) => count > 0)
+                            .map(([cat, count]) => `${PII_CATEGORY_LABELS[cat]} (${count})`)
+                            .join(' · ')}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-[#0F5132] font-medium">
+                        On-device check: no common names, DOBs, MRNs, SSNs, emails, phones, or street addresses detected.
+                      </p>
+                    )}
+                    {piiScrubNotice && (
+                      <p className="text-[11px] text-[#0F5132]">{piiScrubNotice}</p>
+                    )}
+                  </div>
+                  {piiScan.totalMatches > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleApplyPiiScrub}
+                      className="px-3 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Scrub Locally Before Upload
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="text-[11px] text-[#6B7280]">
+                Automated scrubbing runs locally in your browser as a privacy helper — not a HIPAA guarantee. Double-check before sending.
+              </p>
             </div>
           )}
 
@@ -922,27 +1202,46 @@ export default function EvidenceReportWorkspace({
             </div>
           )}
 
-          {/* Action Bar & Privacy Line */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <p className="text-[11px] text-[#6B7280]">
-              Never stored on our server ·{' '}
+          {/* Third-Party AI Consent & Action Bar */}
+          <div className="space-y-3 pt-1">
+            <label className="flex items-start gap-2.5 text-[11px] text-[#4B5563] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={aiProcessingConsent}
+                onChange={(e) => {
+                  setAiProcessingConsent(e.target.checked);
+                  if (e.target.checked && uploadError?.includes('consent box')) {
+                    setUploadError(null);
+                  }
+                }}
+                className="mt-0.5 accent-[#0F5132] cursor-pointer shrink-0"
+              />
+              <span>
+                I understand live analysis sends my submitted text or file server-side to Google Gemini for educational translation. Remove personal identifiers first.
+              </span>
+            </label>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-[11px] text-[#6B7280]">
+                Not stored on our server ·{' '}
+                <button
+                  type="button"
+                  onClick={onOpenPrivacyModal}
+                  className="underline text-[#0F5132] font-semibold cursor-pointer"
+                >
+                  Privacy
+                </button>
+              </p>
               <button
                 type="button"
-                onClick={onOpenPrivacyModal}
-                className="underline text-[#0F5132] font-semibold cursor-pointer"
+                disabled={isProcessing || !aiProcessingConsent}
+                onClick={() => runLiveAnalysis()}
+                className="cura-btn-primary px-5 py-2.5 text-xs flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
               >
-                Privacy
+                <span>{isProcessing ? 'Analyzing…' : 'Translate Report'}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
-            </p>
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => runLiveAnalysis()}
-              className="cura-btn-primary px-5 py-2.5 text-xs flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
-            >
-              <span>{isProcessing ? 'Analyzing…' : 'Translate Report'}</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+            </div>
           </div>
         </div>
 
@@ -1002,12 +1301,12 @@ export default function EvidenceReportWorkspace({
             );
           })()}
 
-          {/* Local Browser Saved Lookups */}
+          {/* Opt-In Local Browser Saved Summaries (Default OFF, 7-day retention, raw text omitted) */}
           <div className="pt-3 border-t border-slate-200 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                 <History className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                <span>Saved Browser Lookups ({savedHistory.length})</span>
+                <span>Saved Browser Summaries ({savedHistory.length})</span>
               </span>
               {savedHistory.length > 0 && (
                 <button
@@ -1019,9 +1318,23 @@ export default function EvidenceReportWorkspace({
                 </button>
               )}
             </div>
+            <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={saveHistoryOptIn}
+                onChange={(e) => toggleSaveHistoryOptIn(e.target.checked)}
+                className="mt-0.5 accent-[#0F5132] cursor-pointer shrink-0"
+              />
+              <span>Opt in to save minimized summaries locally (7-day limit; raw report text omitted).</span>
+            </label>
+            {storageNotice && (
+              <p role="alert" className="text-[11px] text-rose-700">
+                {storageNotice}
+              </p>
+            )}
             {savedHistory.length === 0 ? (
               <p className="text-[11px] text-slate-500">
-                Live analyses you run are saved locally in this browser so you can revisit them without re-uploading.
+                Auto-saving is turned off by default for your privacy.
               </p>
             ) : (
               <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1">
@@ -1059,6 +1372,26 @@ export default function EvidenceReportWorkspace({
           </div>
         </div>
       </section>
+
+      {(audit.promptInjectionDetected || audit.abstentionRecommended) && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex items-start gap-3"
+        >
+          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1 text-xs">
+            <p className="font-bold text-sm">
+              {audit.abstentionRecommended
+                ? 'Insufficient or Unreadable Evidence — Do Not Rely on Automated Summary'
+                : 'Embedded Instruction Text Ignored'}
+            </p>
+            <p>
+              {audit.abstentionReason ||
+                'Instruction-like text inside this document was flagged and ignored because uploaded reports are treated strictly as untrusted data.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {audit.urgentRedFlagsDetected.length > 0 && (
         <div
@@ -1174,6 +1507,24 @@ export default function EvidenceReportWorkspace({
                   <Volume2 className="w-3.5 h-3.5 text-[#0F5132]" aria-hidden="true" />
                 )}
                 <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openPubMedDrawer()}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F766E] flex items-center gap-1.5 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>PubMed Evidence</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLaunchDoctorSheet}
+                className="px-3 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>1-Page Brief</span>
               </button>
 
               <button
@@ -1740,7 +2091,19 @@ export default function EvidenceReportWorkspace({
                       Every question below is grounded directly in this report’s findings and missing details—never prescribing treatment.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisitPrepMode((prev) => !prev)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                        visitPrepMode
+                          ? 'bg-[#0F766E] border-[#0F766E] text-white'
+                          : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
+                      }`}
+                    >
+                      <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{visitPrepMode ? 'Visit Prep Active' : 'Live Visit Prep'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleCopyQuestions}
@@ -1759,24 +2122,38 @@ export default function EvidenceReportWorkspace({
                       className="px-3 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Print 1-Page Sheet</span>
+                      <span>1-Page Brief / PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLegacyDoctorSheet}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer"
+                    >
+                      Classic Sheet
                     </button>
                   </div>
                 </div>
 
+                {dictationNotice && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    {dictationNotice}
+                  </p>
+                )}
+
                 <div className="space-y-2.5">
                   {activeAnalysis.clinicianQuestions.map((q) => {
                     const checked = Boolean(checkedQuestionIds[q.id]);
+                    const isListening = dictatingQuestionId === q.id;
                     return (
-                      <label
+                      <div
                         key={q.id}
-                        className={`block rounded-xl border p-4 cursor-pointer transition-colors ${
+                        className={`block rounded-xl border p-4 transition-colors ${
                           checked
                             ? 'bg-white border-[#0F5132]/50'
                             : 'bg-slate-50 border-slate-200 opacity-75'
                         }`}
                       >
-                        <div className="flex items-start gap-3">
+                        <label className="flex items-start gap-3 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -1797,27 +2174,72 @@ export default function EvidenceReportWorkspace({
                               <strong>Grounded in report:</strong> {q.groundedReason}
                             </p>
                           </div>
-                        </div>
-                      </label>
+                        </label>
+                        {visitPrepMode && (
+                          <div className="mt-3 pl-6 flex items-start gap-2">
+                            <input
+                              type="text"
+                              value={doctorNotesByQuestion[q.id] || ''}
+                              onChange={(e) =>
+                                setDoctorNotesByQuestion((prev) => ({
+                                  ...prev,
+                                  [q.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Record your oncologist’s answer during the visit…"
+                              className="flex-1 rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F5132] focus:bg-white focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => toggleDictateForQuestion(q.id)}
+                              title={isListening ? 'Stop dictation' : 'Dictate clinician answer'}
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+                                isListening
+                                  ? 'bg-rose-600 border-rose-600 text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                              <span>{isListening ? 'Stop' : 'Dictate'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
 
                   {customQuestions.map((cq, idx) => (
                     <div
                       key={`custom-${idx}`}
-                      className="rounded-xl bg-white border border-slate-200 p-3.5 flex items-center justify-between gap-2 text-sm text-slate-900"
+                      className="rounded-xl bg-white border border-slate-200 p-3.5 space-y-2 text-sm text-slate-900"
                     >
-                      <span>{cq}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCustomQuestions((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        aria-label="Remove custom question"
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{cq}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomQuestions((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="Remove custom question"
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {visitPrepMode && (
+                        <input
+                          type="text"
+                          value={doctorNotesByQuestion[`custom-${idx}`] || ''}
+                          onChange={(e) =>
+                            setDoctorNotesByQuestion((prev) => ({
+                              ...prev,
+                              [`custom-${idx}`]: e.target.value,
+                            }))
+                          }
+                          placeholder="Note clinician’s response…"
+                          className="w-full rounded-lg border border-slate-300 bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F5132] focus:bg-white focus:outline-none"
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2009,6 +2431,18 @@ export default function EvidenceReportWorkspace({
           </div>
         </div>
       )}
+
+      <LiteratureEvidenceDrawer
+        open={evidenceDrawerOpen}
+        initialQuery={evidenceDrawerQuery}
+        onClose={() => setEvidenceDrawerOpen(false)}
+      />
+
+      <AppointmentBriefModal
+        open={briefModalOpen}
+        payload={briefPayload}
+        onClose={() => setBriefModalOpen(false)}
+      />
     </main>
   );
 }

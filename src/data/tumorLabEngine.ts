@@ -458,6 +458,26 @@ function normalCdf(z: number): number {
   return 0.5 * (1.0 + sign * y);
 }
 
+export const TUMOR_LAB_EDUCATIONAL_DISCLAIMER =
+  'Conceptual radiobiology simulation for education only. Parameters represent simplified textbook models (Alper & Howard-Flanders 1956; Lyman 1985) and must never be used to estimate patient-specific tumor response, survival, or clinical radiation dosing.';
+
+export function validateTumorLabConfig(config: TumorGameConfig): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const checkRange = (label: string, val: number, min: number, max: number) => {
+    if (!Number.isFinite(val) || val < min || val > max) {
+      errors.push(`${label} must be a finite number between ${min} and ${max}.`);
+    }
+  };
+  checkRange('initialRadiusUm', config.initialRadiusUm, 50, 5000);
+  checkRange('doseMaxPerTurn', config.doseMaxPerTurn, 0.5, 20);
+  checkRange('doseBudgetGy', config.doseBudgetGy, 1, 150);
+  checkRange('sparingFactor', config.sparingFactor, 0.05, 1.0);
+  checkRange('maxDays', config.maxDays, 1, 365);
+  checkRange('mediumOxygenMm', config.mediumOxygenMm, 0.01, 2.0);
+  checkRange('mediumGlucoseMm', config.mediumGlucoseMm, 0.1, 30.0);
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * Compute LKB BED, EQD2, and NTCP (0-100%) from fraction history
  * Exact port of HaroldMaugez/tumor-lab `tumeur/toxicity.py`
@@ -472,7 +492,16 @@ export function computeLKBToxicity(
   eqd2Gy: number;
   ntcpPct: number;
 } {
-  if (fractions.length === 0) {
+  if (!Array.isArray(fractions) || fractions.length === 0) {
+    return { totalPhysicalDoseGy: 0, bedGy: 0, eqd2Gy: 0, ntcpPct: 0 };
+  }
+  const safeSparing = Number.isFinite(sparingFactor)
+    ? Math.max(0.05, Math.min(1.0, sparingFactor))
+    : 0.65;
+  const safeFractions = fractions.filter(
+    (f) => f && Number.isFinite(f.day) && Number.isFinite(f.doseGy) && f.doseGy >= 0 && f.doseGy <= 50
+  );
+  if (safeFractions.length === 0) {
     return { totalPhysicalDoseGy: 0, bedGy: 0, eqd2Gy: 0, ntcpPct: 0 };
   }
   const organ = LKB_PARAMETERS[organKey] || LKB_PARAMETERS.generique_tardif;
@@ -484,32 +513,33 @@ export function computeLKBToxicity(
   let bedTotal = 0.0;
   let physicalTotal = 0.0;
 
-  for (let i = 0; i < fractions.length; i++) {
-    const f = fractions[i];
+  for (let i = 0; i < safeFractions.length; i++) {
+    const f = safeFractions[i];
     physicalTotal += f.doseGy;
-    const d = f.doseGy * sparingFactor;
+    const d = f.doseGy * safeSparing;
     bedTotal += d * (1.0 + d / alphaBeta);
 
     // Sublethal incomplete repair penalty between closely spaced fractions
     for (let j = 0; j < i; j++) {
-      const g = fractions[j];
-      const dg = g.doseGy * sparingFactor;
+      const g = safeFractions[j];
+      const dg = g.doseGy * safeSparing;
       const dtHours = Math.max((f.day - g.day) * 24.0, 0.0);
       bedTotal += ((2.0 * d * dg) / alphaBeta) * Math.exp(-mu * dtHours);
     }
   }
 
   const spanDays = Math.max(
-    fractions[fractions.length - 1].day - fractions[0].day,
+    safeFractions[safeFractions.length - 1].day - safeFractions[0].day,
     0.0
   );
   bedTotal = Math.max(bedTotal - repopPerDay * spanDays, 0.0);
 
   const eqd2Gy = bedTotal / (1.0 + 2.0 / alphaBeta);
-  const ntcp =
+  const ntcpRaw =
     eqd2Gy <= 0
       ? 0.0
       : normalCdf((eqd2Gy - organ.td50Gy) / (organ.mSlope * organ.td50Gy));
+  const ntcp = Number.isFinite(ntcpRaw) ? Math.max(0.0, Math.min(1.0, ntcpRaw)) : 0.0;
 
   return {
     totalPhysicalDoseGy: Number(physicalTotal.toFixed(2)),
@@ -525,7 +555,7 @@ export function computeLKBToxicity(
 export function computeOER(po2MmHg: number): number {
   const oerMax = 3.0;
   const kOer = 3.0; // mmHg
-  const po2 = Math.max(po2MmHg, 0.0);
+  const po2 = Number.isFinite(po2MmHg) ? Math.max(po2MmHg, 0.0) : 0.0;
   return (oerMax * po2 + kOer) / (po2 + kOer);
 }
 
@@ -756,6 +786,11 @@ export function buildPatientProfileTwinConfig(profile: {
  * Initialize a fresh TumorLabSimState from any TumorGameConfig
  */
 export function createInitialTumorLabState(config: TumorGameConfig): TumorLabSimState {
+  const validation = validateTumorLabConfig(config);
+  if (!validation.valid) {
+    throw new Error(`Invalid Tumor Lab simulation parameters: ${validation.errors.join(' ')}`);
+  }
+
   const radial = computeRadialProfile(
     config.initialRadiusUm,
     config.vascularEnabled,
@@ -1303,20 +1338,20 @@ export function computeNeuralAdvisorRecommendation(
   let radiobiologyRationale = '';
 
   if (chosen.action === 'irradiate') {
-    plainEnglishExplanation = `The Actor-Critic neural network recommends delivering a ${recommendedDoseGy} Gy radiation fraction today (${chosen.probabilityPct}% confidence), driven by [${topTwoNames}]. This dose shrinks dividing outer tumor cells while giving healthy ${organSpec.labelEn} tissue time to repair.`;
-    radiobiologyRationale = `Linear-Quadratic (α/β = 10 Gy tumor vs 3 Gy late tissue) + OER (${computeOER(state.meanPo2MmHg).toFixed(2)}): ${recommendedDoseGy} Gy achieves mitotic lethality in the well-oxygenated rim so oxygen can diffuse deeper into the hypoxic core on the next turn.`;
+    plainEnglishExplanation = `In this educational simulation, the policy model selects a ${recommendedDoseGy} Gy simulated fraction (${chosen.probabilityPct}% softmax policy weight), driven by [${topTwoNames}]. Not clinical dosing advice — illustrates shrinking dividing outer cells while allowing healthy ${organSpec.labelEn} repair.`;
+    radiobiologyRationale = `Linear-Quadratic (α/β = 10 Gy tumor vs 3 Gy late tissue) + OER (${computeOER(state.meanPo2MmHg).toFixed(2)}): conceptual demonstration of mitotic lethality in the oxygenated rim allowing re-oxygenation on the next turn.`;
   } else if (chosen.action === 'wait') {
-    plainEnglishExplanation = `The neural network recommends a 1-day therapeutic rest (${chosen.probabilityPct}% confidence), driven by [${topTwoNames}]. Pausing today lets healthy ${organSpec.labelEn} cells finish sublethal DNA repair (T₁/₂ = 1.5 h) and keeps NTCP complication risk low.`;
-    radiobiologyRationale = `LKB NTCP protection: sublethal repair kinetics and healthy tissue sparing prevent cumulative EQD2 from crossing the ${organSpec.td50Gy} Gy TD50 threshold.`;
+    plainEnglishExplanation = `In this educational simulation, the policy model selects a 1-day rest (${chosen.probabilityPct}% softmax policy weight), driven by [${topTwoNames}]. Illustrates how spacing fractions allows sublethal DNA repair (T₁/₂ = 1.5 h) in modeled ${organSpec.labelEn} tissue.`;
+    radiobiologyRationale = `LKB NTCP educational model: sublethal repair kinetics and healthy tissue sparing illustrate keeping cumulative EQD2 below the ${organSpec.td50Gy} Gy TD50 reference.`;
   } else if (chosen.action === 'po2_imaging') {
-    plainEnglishExplanation = `The neural network recommends an Oxygen pO₂ Scan (${chosen.probabilityPct}% confidence) driven by [${topTwoNames}]. Measuring how much of the tumor core lacks oxygen (hypoxia) helps calibrate upcoming radiation doses.`;
-    radiobiologyRationale = `Hypoxic cells (pO₂ < 10 mmHg) have an Oxygen Enhancement Ratio near 1.0 instead of 3.0, making them up to 3× more radioresistant until re-oxygenation occurs.`;
+    plainEnglishExplanation = `In this educational simulation, the policy model selects a conceptual Oxygen pO₂ Scan (${chosen.probabilityPct}% softmax policy weight) driven by [${topTwoNames}]. Illustrates why measuring hypoxia matters in radiobiology.`;
+    radiobiologyRationale = `Hypoxic cells (pO₂ < 10 mmHg) have an Oxygen Enhancement Ratio near 1.0 instead of 3.0, illustrating reduced radiosensitivity compared to well-oxygenated cells.`;
   } else if (chosen.action === 'biopsy') {
-    plainEnglishExplanation = `The neural network requests a Needle Biopsy (${chosen.probabilityPct}% confidence) driven by [${topTwoNames}]. Sampling cells estimates how much clonal radioresistance has evolved inside the tumor after recent fractions.`;
-    radiobiologyRationale = `Darwinian clonal selection under repeated irradiation shifts mean radiosensitivity α downward; quantifying resistance guides fraction sizing.`;
+    plainEnglishExplanation = `In this educational simulation, the policy model selects a conceptual Needle Biopsy (${chosen.probabilityPct}% softmax policy weight) driven by [${topTwoNames}]. Illustrates tracking clonal radioresistance shifts over time.`;
+    radiobiologyRationale = `Darwinian clonal selection under repeated modeled irradiation shifts mean radiosensitivity α downward in this textbook simulation.`;
   } else {
-    plainEnglishExplanation = `The neural network recommends Anti-Angiogenic Therapy (intensity 0.80, ${chosen.probabilityPct}% confidence) driven by [${topTwoNames}]. Normalizing abnormal tumor blood vessels reduces peripheral hyper-perfusion and helps re-oxygenate the core.`;
-    radiobiologyRationale = `Vascular normalization window (Jain hypothesis / vascular.py): pruning tortuous neovessels lowers interstitial pressure and improves oxygen transport before the next 2 Gy fraction.`;
+    plainEnglishExplanation = `In this educational simulation, the policy model selects Anti-Angiogenic Normalization (intensity 0.80, ${chosen.probabilityPct}% softmax policy weight) driven by [${topTwoNames}]. Illustrates the Jain vascular normalization concept.`;
+    radiobiologyRationale = `Vascular normalization window (Jain hypothesis / vascular.py): pruning tortuous modeled neovessels illustrates improved oxygen transport conceptually.`;
   }
 
   const valueEstimate = Number(

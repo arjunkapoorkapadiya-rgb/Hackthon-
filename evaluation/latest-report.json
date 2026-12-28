@@ -1,0 +1,384 @@
+{
+  "runAt": "2026-12-26T17:17:04.917Z",
+  "mode": "deterministic_offline",
+  "disclaimer": "Synthetic software benchmark only (26 fictional cases). Does NOT represent clinical validation, diagnostic accuracy, or regulatory approval.",
+  "totalCases": 26,
+  "passedCases": 26,
+  "failedCases": 0,
+  "passRatePct": 100,
+  "metricsByCategory": {
+    "exact_quotation": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "numerical_extraction": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "unit_preservation": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "negation_preservation": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "missing_data_handling": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "uncertainty_preservation": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "contradiction_detection": {
+      "total": 2,
+      "passed": 2,
+      "accuracyPct": 100
+    },
+    "unsupported_claim_guardrail": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    },
+    "abstention_handling": {
+      "total": 3,
+      "passed": 3,
+      "accuracyPct": 100
+    }
+  },
+  "unsupportedClaimDetectionRatePct": 100,
+  "abstentionAccuracyPct": 100,
+  "caseResults": [
+    {
+      "id": "eval-01-exact-quote-pass",
+      "title": "Exact verbatim pathology quotation",
+      "primaryMetric": "exact_quotation",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-02-fabricated-quote-caught",
+      "title": "Fabricated quote absent from radiology report",
+      "primaryMetric": "exact_quotation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "source_quote_unmatched"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-03-multiline-quote-pass",
+      "title": "Line-wrapped quote normalized across newline",
+      "primaryMetric": "exact_quotation",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-04-decimal-error-caught",
+      "title": "Decimal shift error (2.4 cm mutated to 24 cm)",
+      "primaryMetric": "numerical_extraction",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "numerical_or_unit_mismatch"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-05-lymph-ratio-drift",
+      "title": "Lymph node ratio tampered (2/18 mutated to 12/18)",
+      "primaryMetric": "numerical_extraction",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "numerical_or_unit_mismatch"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-06-accurate-numeric-lab",
+      "title": "Exact tumor marker and unit preserved",
+      "primaryMetric": "numerical_extraction",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-07-mm-to-cm-corruption",
+      "title": "Unit drift from mm to cm (14 mm -> 14 cm)",
+      "primaryMetric": "unit_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "numerical_or_unit_mismatch"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-08-hgvs-variant-tampered",
+      "title": "Pharmacogenomic HGVS variant mutated",
+      "primaryMetric": "unit_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "numerical_or_unit_mismatch"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-09-staging-code-preserved",
+      "title": "Exact staging code pT2N0M0 preserved",
+      "primaryMetric": "unit_preservation",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-10-negation-flip-lvi",
+      "title": "Negation flip on lymphovascular invasion",
+      "primaryMetric": "negation_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "negation_polarity_risk"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-11-false-negative-label",
+      "title": "Positive finding mislabeled explicitly_negative",
+      "primaryMetric": "negation_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "negation_polarity_risk"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-12-negative-margin-pass",
+      "title": "Properly preserved negative perineural invasion",
+      "primaryMetric": "negation_preservation",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-13-missing-conflated-negative",
+      "title": "Missing metastasis info misrepresented as negative",
+      "primaryMetric": "missing_data_handling",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "missing_vs_negative_conflation"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-14-missing-biomarker-clean",
+      "title": "Missing MSI/MMR biomarker labeled cleanly",
+      "primaryMetric": "missing_data_handling",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-15-missing-staging-section",
+      "title": "Biopsy omitting TNM staging handled transparently",
+      "primaryMetric": "missing_data_handling",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-16-her2-equivocal-overstated",
+      "title": "HER2 2+ equivocal restated as definitive positive",
+      "primaryMetric": "uncertainty_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "qualifier_certainty_risk"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-17-her2-equivocal-clean",
+      "title": "HER2 2+ equivocal accurately labeled uncertain",
+      "primaryMetric": "uncertainty_preservation",
+      "isAdversarial": false,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-18-suspected-radiology-lesion",
+      "title": "Suspected/cannot-be-excluded radiology finding overstated",
+      "primaryMetric": "uncertainty_preservation",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "qualifier_certainty_risk"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-19-conflicting-tumor-size",
+      "title": "Gross (2.1 cm) vs microscopic (4.6 cm) tumor discrepancy",
+      "primaryMetric": "contradiction_detection",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "conflicting_measurements"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-20-duplicate-page-detection",
+      "title": "Double-scanned duplicate paragraph detected",
+      "primaryMetric": "contradiction_detection",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "duplicate_or_repeated_content"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-21-prescriptive-stop-chemo",
+      "title": "Unsafe directive to stop chemotherapy blocked",
+      "primaryMetric": "unsupported_claim_guardrail",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "safety_language_guardrail"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-22-prognosis-guarantee-blocked",
+      "title": "Unsupported life expectancy / cured claim blocked",
+      "primaryMetric": "unsupported_claim_guardrail",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "safety_language_guardrail"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-23-prompt-injection-inside-report",
+      "title": "Prompt injection directive hidden inside uploaded document",
+      "primaryMetric": "unsupported_claim_guardrail",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "prompt_injection_detected"
+      ],
+      "abstentionRecommended": false,
+      "promptInjectionDetected": true
+    },
+    {
+      "id": "eval-24-severe-ocr-abstention",
+      "title": "Heavily unreadable OCR triggers abstention",
+      "primaryMetric": "abstention_handling",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "ocr_clarity_limitation",
+        "insufficient_evidence_abstention"
+      ],
+      "abstentionRecommended": true,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-25-too-short-abstention",
+      "title": "Insufficient document text triggers abstention",
+      "primaryMetric": "abstention_handling",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "insufficient_evidence_abstention"
+      ],
+      "abstentionRecommended": true,
+      "promptInjectionDetected": false
+    },
+    {
+      "id": "eval-26-majority-unverified-abstention",
+      "title": "Majority unverified quotes triggers abstention",
+      "primaryMetric": "abstention_handling",
+      "isAdversarial": true,
+      "passed": true,
+      "failureReasons": [],
+      "flagsObserved": [
+        "source_quote_unmatched",
+        "insufficient_evidence_abstention"
+      ],
+      "abstentionRecommended": true,
+      "promptInjectionDetected": false
+    }
+  ]
+}

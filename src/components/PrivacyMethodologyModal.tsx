@@ -85,21 +85,21 @@ export default function PrivacyMethodologyModal({
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-slate-200 space-y-1">
-                <p className="font-bold text-slate-900">External AI service</p>
+                <p className="font-bold text-slate-900">External AI consent</p>
                 <p className="text-slate-600">
-                  Live analysis requests are sent server-side to Google Gemini API (<span className="font-mono-data">gemini-4-hydrogen</span>). Remove personal identifiers (name, DOB, MRN) before uploading sensitive records.
+                  Live analysis only runs after you check the consent box. Requests go server-side to Google Gemini API (<span className="font-mono-data">gemini-4-hydrogen</span>). Remove personal identifiers (name, DOB, MRN) first.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-slate-200 space-y-1">
                 <p className="font-bold text-slate-900">Server storage &amp; logging</p>
                 <p className="text-slate-600">
-                  Documents are processed statelessly in server memory and are <strong>not stored in a server database</strong>. Server error logs exclude report content.
+                  Documents are processed statelessly in server memory and are <strong>not stored in a server database</strong>. Server error logs exclude report content and PHI.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-slate-200 space-y-1">
-                <p className="font-bold text-slate-900">Local browser storage &amp; deletion</p>
+                <p className="font-bold text-slate-900">Opt-in browser storage &amp; deletion</p>
                 <p className="text-slate-600">
-                  Recent report lookups and profile preferences stay strictly inside your browser’s <span className="font-mono-data">localStorage</span> and can be erased below in one click.
+                  Report history auto-saving is <strong>off by default</strong>. When you opt in, minimized summaries (no raw report text) stay in <span className="font-mono-data">localStorage</span> for 7 days and can be erased below.
                 </p>
               </div>
             </div>
@@ -116,7 +116,7 @@ export default function PrivacyMethodologyModal({
             </div>
             <ol className="space-y-2 text-xs text-slate-700 list-decimal pl-5">
               <li>
-                <strong>Stage 1 — Validation &amp; Verbatim Extraction:</strong> Strict MIME-type and 10 MB size checks; OCR explicitly marks blurry/illegible regions as <span className="font-mono-data">[UNREADABLE]</span> instead of guessing.
+                <strong>Stage 1 — File Signature &amp; Verbatim Extraction:</strong> Strict MIME, magic-byte file content, and 10 MB size checks; uploaded documents are wrapped as untrusted data to block prompt injection. OCR marks illegible regions as <span className="font-mono-data">[UNREADABLE]</span>.
               </li>
               <li>
                 <strong>Stage 2 — Document Classification:</strong> Categorizes pathology, biopsy, IHC, molecular, radiology, or lab reports and surfaces uncertainty when headers overlap or are missing.
@@ -125,7 +125,7 @@ export default function PrivacyMethodologyModal({
                 <strong>Stage 3 — Structured Evidence Extraction:</strong> Uses typed JSON schemas requiring verbatim <span className="font-mono-data">exactSourceQuote</span> passages and explicit status labels (<span className="font-mono-data">explicitly_stated</span>, <span className="font-mono-data">explicitly_negative</span>, <span className="font-mono-data">equivocal_uncertain</span>, <span className="font-mono-data">not_found_in_report</span>).
               </li>
               <li>
-                <strong>Stage 4 — Deterministic Verification Engine (Non-LLM):</strong> Programmatically audits source quote alignment, numerical &amp; unit preservation (<span className="font-mono-data">mm</span> vs <span className="font-mono-data">cm</span>, <span className="font-mono-data">%</span>, ratios), negation polarity, equivocal qualifiers, and safety language—flagging discrepancies visibly to the user.
+                <strong>Stage 4 — Deterministic Verification Engine (Non-LLM):</strong> Audits quote alignment, numerical &amp; unit preservation (<span className="font-mono-data">mm</span> vs <span className="font-mono-data">cm</span>, <span className="font-mono-data">%</span>, ratios), negation polarity, equivocal qualifiers, duplicate pages, prompt-injection patterns, and abstention thresholds.
               </li>
             </ol>
           </section>
